@@ -100,6 +100,7 @@ class GeminiService:
         self._next_at: dict[str, float] = {}
         self._used_up: dict[str, str] = {}  # model -> quota day on which its daily limit ran out
         self._key_error: str | None = None
+        self.tokens_read = self.tokens_written = 0  # since the app started, as reported by Gemini
 
     def _http(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(timeout=httpx.Timeout(180, connect=20), verify=ssl_context())
@@ -156,6 +157,11 @@ class GeminiService:
             await asyncio.sleep(wait)
         self._next_at[model.id] = time.monotonic() + model.gap
 
+    def _count_tokens(self, data: dict) -> None:
+        usage = data.get("usageMetadata") or {}
+        self.tokens_read += usage.get("promptTokenCount") or 0
+        self.tokens_written += (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0)
+
     async def _generate(self, key: str, model: models.Model, body: dict, daily_budget: int | None) -> dict:
         used_up = f"{model.label}'s daily limit is used up. It resets at midnight Pacific time"
         if self._used_up.get(model.id) == db.quota_day():
@@ -179,9 +185,11 @@ class GeminiService:
                 else:
                     if resp.status_code == 200:
                         try:
-                            return resp.json()
+                            data = resp.json()
                         except ValueError as exc:
                             raise LLMBadResponse("Gemini returned an unreadable response") from exc
+                        self._count_tokens(data)
+                        return data
                     problem, reason, delay, daily = _error_info(resp)
                     _raise_for_key(resp, problem, reason)
                     if daily:

@@ -105,6 +105,12 @@ CREATE TABLE IF NOT EXISTS portal_status (
     last_result TEXT,
     PRIMARY KEY (user_id, platform)
 );
+CREATE TABLE IF NOT EXISTS company_sites (
+    site TEXT PRIMARY KEY,
+    searched_at TEXT,
+    filter_json TEXT,
+    filter_at TEXT
+);
 """
 
 # Columns added after the first release, so existing databases are upgraded in place.

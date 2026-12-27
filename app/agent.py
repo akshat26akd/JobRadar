@@ -1,4 +1,4 @@
-"""Per-user background agent. Each run goes once through: search -> filter -> score -> prepare kits -> sync email."""
+"""Per-user background agent. Each run goes once through: search -> filter -> score -> contacts -> messages -> email."""
 import asyncio
 import json
 import logging
@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from . import browser, contacts, db, llm, mailsync, matching, models, writer
-from .sources import portals
+from .sources import companies, portals
 from .prefs import with_defaults
 
 log = logging.getLogger("jha.agent")
@@ -74,6 +74,8 @@ async def _run(user_id: int) -> None:
         raise
     except Exception as exc:  # noqa: BLE001
         log.exception("run failed")
+        while isinstance(exc, ExceptionGroup):
+            exc = exc.exceptions[0]
         db.log_event(user_id, f"Run failed: {type(exc).__name__}: {exc}", "error")
 
 
@@ -85,7 +87,9 @@ async def run_cycle(user_id: int) -> dict[str, int]:
     run_no = row["run_no"] + 1
     top = int(prefs.get("portal_top_jobs") or 15)
     ai_before = db.llm_calls_today(user_id)
-    stats = {"fetched": 0, "new": 0, "again": 0, "filtered": 0, "scored": 0, "matched": 0, "kits": 0}
+    gemini = llm.service(user_id)
+    read_before, written_before = gemini.tokens_read, gemini.tokens_written
+    stats = {"fetched": 0, "new": 0, "again": 0, "filtered": 0, "scored": 0, "matched": 0, "messages": 0}
 
     def save(jobs: list[dict]) -> None:
         now = db.now()
@@ -118,6 +122,8 @@ async def run_cycle(user_id: int) -> dict[str, int]:
     def progress(text: str) -> None:
         st.phase = text
 
+    searching: dict[str, str] = {}
+
     def shortlist(jobs: list[dict]) -> list[dict]:
         """The most promising jobs to open and read: they pass the filters and aren't listed under another id."""
         listed: dict = {}
@@ -125,7 +131,7 @@ async def run_cycle(user_id: int) -> dict[str, int]:
                           "AND status NOT IN ('filtered','duplicate')", (user_id,)):
             listed.setdefault(matching.job_key(j), []).append(j)
         picked: list[dict] = []
-        good = [j for j in jobs if matching.passes_filters(j, prefs, profile)[0]]
+        good = [j for j in jobs if fits(j)]
         for job in sorted(good, key=lambda j: matching.heuristic_score(j, prefs, profile), reverse=True):
             others = [o for o in listed.get(matching.job_key(job), [])
                       if (o["source"], o["external_id"]) != (job["source"], job["external_id"])]
@@ -133,8 +139,21 @@ async def run_cycle(user_id: int) -> dict[str, int]:
                 picked.append(job)
         return picked
 
-    await portals.run(user_id, prefs, profile, shortlist, lambda j: matching.passes_filters(j, prefs, profile)[0],
-                      emit, progress, save)
+    def fits(job: dict) -> bool:
+        return matching.passes_filters(job, prefs, profile)[0]
+
+    async def search(part: str, run) -> None:
+        def show(text: str) -> None:
+            searching[part] = text
+            progress(" · ".join(filter(None, (searching.get("portals"), searching.get("companies")))))
+
+        await run(user_id, prefs, profile, shortlist, fits, emit, show, save)
+        show("")
+
+    # Company sites need no browser, so they are searched at the same time.
+    async with asyncio.TaskGroup() as searches:
+        searches.create_task(search("portals", portals.run))
+        searches.create_task(search("companies", companies.run))
 
     st.step, st.phase = 2, "Filtering"
     pending = db.query("SELECT * FROM jobs WHERE user_id=? AND status='new' AND heuristic_score IS NULL", (user_id,))
@@ -151,7 +170,7 @@ async def run_cycle(user_id: int) -> dict[str, int]:
 
     to_score = jobs_to_score(user_id, top, run_no)
     threshold = int(prefs["min_match_score"])
-    ai = await llm.service(user_id).status(refresh=True)
+    ai = await gemini.status(refresh=True)
     if ai["error"]:
         emit(ai["error"], "warn")
     use_llm = bool(prefs.get("use_llm")) and ai["connected"]
@@ -181,25 +200,27 @@ async def run_cycle(user_id: int) -> dict[str, int]:
             db.execute("UPDATE jobs SET score=?, score_reason=?, missing_skills=?, status=?, updated_at=? WHERE id=?",
                        (score, reason, json.dumps(missing), status, db.now(), job["id"]))
 
-    if prefs.get("auto_prepare_kits"):
-        st.step = 3
-        kit_jobs = db.query("SELECT * FROM jobs WHERE user_id=? AND status='matched' AND kit_json IS NULL "
-                            "ORDER BY score DESC LIMIT ?", (user_id, int(prefs.get("max_kits_per_cycle") or 0)))
-        size = models.get(prefs["letter_model"]).letter_batch
-        for i in range(0, len(kit_jobs), size):
-            batch = kit_jobs[i:i + size]
-            st.phase = f"Writing letters ({i + len(batch)} of {len(kit_jobs)})"
-            try:
-                await prepare_kits(user_id, batch, profile, prefs, row.get("resume_text") or "",
-                                   template_if_unavailable=not ai["connected"])
-            except llm.LLMUnavailable as exc:
-                emit(f"Letters paused: {exc}. {len(kit_jobs) - i} will be written next run", "warn")
-                break
-            stats["kits"] += len(batch)
-
-    if prefs.get("contacts_per_run"):
+    if prefs.get("auto_contacts"):
         st.step = 3
         await contacts.find_for_run(user_id, prefs, emit, progress)
+
+    if prefs.get("auto_messages"):
+        st.step = 3
+        # A job known only by its title waits until it has been read. The job page can still write its messages.
+        jobs = db.query("SELECT * FROM jobs WHERE user_id=? AND status IN ('ready','matched') AND contacts_json IS NOT NULL "
+                        "AND LENGTH(COALESCE(description, '')) >= 100 ORDER BY score DESC", (user_id,))
+        jobs = [j for j in jobs if writer.messages_missing(j, contacts.people_for(j))]
+        size = models.get(prefs["letter_model"]).message_batch
+        for i in range(0, len(jobs), size):
+            batch = jobs[i:i + size]
+            st.phase = f"Writing LinkedIn messages ({i + len(batch)} of {len(jobs)})"
+            try:
+                await write(writer.MESSAGES, user_id, batch, profile, prefs, row.get("resume_text") or "",
+                            template_if_unavailable=not ai["connected"])
+            except llm.LLMUnavailable as exc:
+                emit(f"LinkedIn messages paused: {exc}. {len(jobs) - i} jobs get theirs next run", "warn")
+                break
+            stats["messages"] += len(batch)
 
     if prefs.get("gmail_enabled"):
         st.step, st.phase = 4, "Checking email"
@@ -215,8 +236,9 @@ async def run_cycle(user_id: int) -> dict[str, int]:
     db.execute("DELETE FROM jobs WHERE user_id=? AND status='filtered' AND found_at < ?", (user_id, cutoff))
     emit(f"Run finished: {stats['fetched']} jobs found, {stats['new']} new, "
          f"{stats['again']} already listed earlier, {stats['filtered']} filtered out, "
-         f"{stats['scored']} scored, {stats['matched']} strong matches, {stats['kits']} letters written, "
-         f"{max(0, db.llm_calls_today(user_id) - ai_before)} AI requests used")
+         f"{stats['scored']} scored, {stats['matched']} strong matches, LinkedIn messages for {stats['messages']} jobs, "
+         f"{max(0, db.llm_calls_today(user_id) - ai_before)} AI requests used "
+         f"({gemini.tokens_read - read_before:,} tokens read, {gemini.tokens_written - written_before:,} written)")
     return stats
 
 
@@ -250,14 +272,26 @@ def jobs_to_score(user_id: int, limit: int, run_no: int) -> list[dict]:
     return sorted(picked, key=lambda j: j["heuristic_score"], reverse=True)
 
 
-async def prepare_kits(user_id: int, jobs: list[dict], profile: dict, prefs: dict, resume_text: str,
-                       template_if_unavailable: bool = True) -> dict[int, dict]:
-    kits = await writer.build_kits(user_id, jobs, profile, prefs, resume_text, template_if_unavailable)
+async def write(kind: str, user_id: int, jobs: list[dict], profile: dict, prefs: dict, resume_text: str,
+                template_if_unavailable: bool = True) -> dict[int, dict]:
+    """Write LinkedIn messages or a letter for these jobs and save them next to what each job already has."""
+    needed = {j["id"]: writer.messages_needed(contacts.people_for(j)) for j in jobs}
+    written = await writer.write(kind, user_id, jobs, profile, prefs, resume_text, needed, template_if_unavailable)
     for job in jobs:
-        kit = kits[job["id"]]
-        new_status = "ready" if job["status"] in ("matched", "low", "new", "duplicate") else job["status"]
+        # Read again: the other half may have been written while the AI was answering.
+        current = db.one("SELECT kit_json, status FROM jobs WHERE id=?", (job["id"],))
+        if not current:
+            continue
+        kit = json.loads(current["kit_json"] or "{}")
+        if kit and "messages_by" not in kit:
+            kit["messages_by"] = kit.get("generated_by")
+        new = written[job["id"]]
+        status = current["status"]
+        if kind == writer.LETTER and status in ("matched", "low", "new", "duplicate"):
+            status = "ready"
         db.execute("UPDATE jobs SET kit_json=?, status=?, updated_at=? WHERE id=?",
-                   (json.dumps(kit), new_status, db.now(), job["id"]))
-        note = "" if kit["generated_by"] == "gemini" else " (basic template)"
-        db.log_event(user_id, f"Letter ready: {job['title']} at {job['company']}{note}")
-    return kits
+                   (json.dumps({**kit, **new}), status, db.now(), job["id"]))
+        by_ai = new["messages_by" if kind == writer.MESSAGES else "generated_by"] == "gemini"
+        what = "LinkedIn messages" if kind == writer.MESSAGES else "Letter and email"
+        db.log_event(user_id, f"{what} ready: {job['title']} at {job['company']}{'' if by_ai else ' (basic template)'}")
+    return written

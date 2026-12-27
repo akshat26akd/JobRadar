@@ -1,12 +1,12 @@
 # JobRadar: context for AI assistants
 
 Read this first, then `README.md` (features, limits, setup, file layout). This file holds what the README doesn't: decisions,
-reasons, portal quirks and open items. Last updated 23 Dec 2026. Update it when something here changes.
+reasons, portal quirks and open items. Last updated 27 Dec 2026. Update it when something here changes.
 
 ## What it is
 
 A local FastAPI + SQLite + Playwright app for one job seeker in India. The user presses **Run once**; it searches the portals
-he ticked, filters and scores jobs against his resume with Gemini, writes application kits and finds people to contact. It then
+he ticked, filters and scores jobs against his resume with Gemini, finds people to contact and writes LinkedIn messages. It then
 stops.
 
 It runs on his personal Windows laptop (Intel i5, 16 GB RAM, no usable GPU; Edge is the default browser) with a free Gemini
@@ -25,19 +25,23 @@ existing installs lose their data.
 ## Decisions he made (don't undo without asking)
 
 * One run per button press. No timers, schedules or intervals anywhere.
-* Job portals only, India only: LinkedIn, Naukri, Indeed India, Instahyre, Wellfound. Adzuna, Greenhouse and similar sources
-  were removed on purpose.
+* India only. Job portals: LinkedIn, Naukri, Indeed India, Instahyre, Wellfound. Adzuna and similar sources were removed on
+  purpose. On 27 Dec 2026 he asked for famous companies' own career sites, so `app/sources/companies.py` was added, with a fixed list
+  of companies. Some of them use Greenhouse; that is fine.
 * Use the computer's default browser; there is no browser setting.
 * Portal buttons say **Connect**, then **Connected**. The login window opens in the centre and closes itself after login.
-* Show the real best 15 per portal, not the first 15 found, and write 15 letters per run (defaults in `app/prefs.py`).
+* Show the real best 15 per portal, not the first 15 found (default in `app/prefs.py`).
   `search_plan` makes up to 10 searches (first title in up to 5 cities, up to 4 other titles India-wide, one remote), and a portal
   gets about 10 result pages per run (`RESULT_PAGES`).
 * Only jobs in his chosen cities, or remote. "India" in the city list is ignored when other cities are listed.
 * Jobs seen in an earlier run say **Already listed**.
 * Keep AI requests low by batching. He chooses the scoring and letter models on the **AI** page.
 * Never apply, message or submit forms automatically.
-* Contacts: hiring team first, then recruiter or HR, then anyone else at the company. Automatic for the best 5
-  matches per run, plus a **Find contacts** button. He chose this over looking up every job, to protect his LinkedIn account.
+* Contacts: hiring team first, then recruiter or HR, then anyone else at the company. Automatic for all
+  jobs to review, best first, plus a **Find contacts** button (27 Dec 2026; it was the best 5 per run). `MAX_LOOKUPS_PER_DAY` (15)
+  still protects his LinkedIn account, so the others wait for the next days. Ask before raising it.
+* A run writes only LinkedIn messages, and only for jobs with a contact. Cover letters and emails are written when he presses the
+  button, to save tokens (decided 27 Dec 2026).
 * Letters and messages: friendly, more about his skills and fit, his account name, no percentages.
 * The dashboard has an **All** tab and no activity list (that is now `/run-log`). AI settings live on the **AI** page only.
 * Ask before stopping or restarting his running server.
@@ -50,17 +54,19 @@ existing installs lose their data.
 
 `agent.run_cycle` does these in order:
 
-1. `portals.run` searches each portal. `agent.shortlist` ranks everything found by keywords, and the best 15 are opened and
-   read. Up to 10 spares (`SPARE_JOBS`) replace jobs that turn out not to fit.
+1. `portals.run` searches each portal, while `companies.run` searches the company sites at the same time. `agent.shortlist` ranks everything found by keywords, and the best 15 are opened and
+   read. Up to 10 spares (`SPARE_JOBS`) replace jobs that turn out not to fit. A block or two failed searches in a row end that
+   portal's search without opening jobs, but everything found is saved, also when he presses Stop.
 2. `matching.passes_filters` removes misfits, and `hide_duplicates` hides the same job found twice (`status='duplicate'`).
 3. `matching.llm_score_batch` scores the best new jobs. Without a readable description a score can't go above 74
    (`TITLE_ONLY_MAX`).
-4. `writer.build_kits` writes kits for jobs at or above the minimum score. A kit that is missing or names another job's company
-   is replaced by a basic template.
-5. `contacts.find_for_run` looks up people for the best open jobs without contacts (`jobs.contacts_json`).
+4. `contacts.find_for_run` looks up people for all jobs to review without contacts (`jobs.contacts_json`).
+5. `agent.write(writer.MESSAGES, ...)` writes LinkedIn messages for jobs with someone to message, except those without a readable
+   description. Only the kinds those contacts need are written. The buttons use the same function, with `writer.LETTER` for the cover
+   letter and email. An answer that is missing or names another job's company is replaced by a basic template.
 6. `mailsync` reads Gmail, if turned on.
 
-`writer.present` prepares stored kits for display: it fills in the contact's name and removes percentages, so older kits benefit
+Both halves are kept in `jobs.kit_json`; either can be missing. `writer.present` prepares them for display: it fills in the contact's name and removes percentages, so older kits benefit
 too.
 
 If the AI is unavailable, unscored jobs keep `status='new'` and wait for the next run. If it answers but the answer is unusable
@@ -76,6 +82,10 @@ even after the fallback, those jobs get their keyword score instead.
   so in summer its count resets an hour after Google's.
 * Limits belong to the Google project, not the key. A second key in the same project gives no extra requests.
 * `app/privacy.py` removes name, email, phone and links before sending. Keep every new prompt behind it.
+* `matching.brief` shortens job posts before sending (1,600 characters for scoring, 1,200 for messages, 3,000 for
+  letters). It keeps requirements and
+  drops company introductions, benefits and legal notes. Tested on made-up posts only.
+* The run log's last line shows tokens per run, taken from Gemini's `usageMetadata`.
 * Real use: before batching, 44 requests for 68 scored jobs and 20 letters. After it, 6 requests for 28 jobs and 10 letters.
 
 ## Portal quirks (`app/sources/portals.py`)
@@ -90,6 +100,17 @@ These break when a site changes its pages. If a portal finds 0 jobs, start here.
 | Naukri | Works without a login |
 | Instahyre | Search uses the site's own data address. The description comes from the public job page, fetched without cookies (`credentials: 'omit'`), because an unfinished Instahyre profile gets redirected |
 | Wellfound | Login is recognised by the `rl_user_id` cookie |
+
+Company sites (`app/sources/companies.py`), one row of `LIST` and `READ` per job system:
+
+* The source is called `companies` in the database and has no `login_url` in `browser.PLATFORMS`. Use `browser.LOGIN_PLATFORMS` where a
+  login matters.
+* Workday refuses with HTTP 429 after about 50 requests in a short time, for all its companies together and for several minutes. Going
+  slower doesn't help, so 10 companies take turns per run (16 left no requests for reading) (`company_sites` table). Test with fakes; repeated live runs get blocked.
+* Workday ignores a filter it doesn't know and then returns jobs from every country, so `workday_filter` reads the site's real one.
+* Google asks programs not to open result pages after the first. Meta and Goldman Sachs forbid automated reading: don't add them.
+* Before adding a company, check who the address belongs to, because the names in Oracle and Workday addresses are often unclear.
+* Jobs that weren't read aren't saved, so the next run finds them again.
 
 `app/browser.py`: searching happens in a window placed off-screen at -2400,-2400. During **Connect** the app only reads which
 cookies exist, never passwords. A browser profile can be open in only one window at a time.
@@ -107,8 +128,11 @@ cookies exist, never passwords. A browser profile can be open in only one window
 
 ## Not yet confirmed
 
+* Company sites: on 27 Dec 2026 Microsoft answered single checks but refused with HTTP 429 in every full test run, perhaps because of the
+  repeated testing. The limit of 10 Workday companies per run is an estimate. The pages and routes in `app/main.py` weren't run,
+  because the packages couldn't be installed on that computer.
 * Instahyre descriptions: the final reading code has not been run on the live site.
-* The current letter prompt has been tested only with simulated answers. Ask him how real letters read, and whether letters written
-  in one request sound alike. If they do, lower `letter_batch` in `app/models.py`.
+* The current letter prompt has been tested only with simulated answers. Ask him how real letters read, and whether messages
+  written in one request sound alike. If they do, lower `message_batch` in `app/models.py`.
 * The LinkedIn job poster (`.message-the-recruiter` on the public job page): tested only with a made-up page, because none of 7
   real posts checked named one. The rest of the contact lookup worked on the live site for one company.

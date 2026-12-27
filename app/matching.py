@@ -14,9 +14,9 @@ CITY_NAMES = {"bangalore": "bengaluru", "gurgaon": "gurugram", "bombay": "mumbai
               "trivandrum": "thiruvananthapuram", "mysore": "mysuru"}  # one spelling per city, to compare jobs
 COMPANY_NOISE = {"pvt", "private", "ltd", "limited", "llp", "inc", "corp", "corporation", "gmbh", "co", "kg", "company",
                  "group", "india", "technologies", "technology"}
-DESCRIPTION_CHARS = 2000
+DESCRIPTION_CHARS = 1600  # of each job post, sent to the AI for scoring
 TITLE_ONLY_MAX = 74  # highest score for a job whose description couldn't be read
-INDIA_ONLY_PORTALS = {"naukri", "indeed", "instahyre"}  # searched on their Indian sites, so every job is in India
+INDIA_ONLY_PORTALS = {"naukri", "indeed", "instahyre", "companies"}  # only their jobs in India are searched
 INDIAN_PLACES = ("india", "bengaluru", "bangalore", "mumbai", "pune", "hyderabad", "chennai", "delhi", "new delhi",
                  "ncr", "gurgaon", "gurugram", "noida", "kolkata", "ahmedabad", "jaipur", "kochi", "coimbatore",
                  "indore", "chandigarh", "mohali", "thiruvananthapuram", "trivandrum", "nagpur", "bhubaneswar",
@@ -100,6 +100,62 @@ def location_ok(job: dict, prefs: dict) -> bool:
     if "hybrid" in loc or "hybrid" in title:
         return "hybrid" in modes and place_match
     return bool(modes & {"onsite", "hybrid"}) and place_match
+
+
+# Used by brief() to pick what matters in a job post.
+_COMPANY_HEADING = re.compile(
+    r"^\W*(?:about (?!the (?:role|job|position|team|opportunity)|this|you\b)|who we are|why (?:join|work|us\b|you.ll love)"
+    r"|(?:our |the |employee )?(?:benefits|perks|culture|values)\b|what (?:we|you.ll) (?:offer|get)\b|what.s in it for you"
+    r"|we offer|company (?:overview|profile|description)|how to apply|disclaimer)", re.I)
+_NEEDS_HEADING = re.compile(r"requirement|qualification|responsib|skills|experience|must.have|nice.to.have|good.to.have"
+                            r"|what you.ll (?:do|bring|need)|who you are|looking for|tech(?:nology)? stack|you have", re.I)
+_NEEDS = re.compile(r"\b(?:years?|yrs?|experienced?|knowledge|proficien\w+|expertise|skills?|must|required?|requires"
+                    r"|hands.on|familiar\w*|degree|certifi\w+|responsib\w+)\b", re.I)
+_LEGAL = re.compile(r"equal.opportunit|without regard to|regardless of (?:race|gender|age)|sexual orientation|protected veteran"
+                    r"|reasonable accommodation|privacy (?:policy|notice)|(?:never|not) (?:ask|charge|request)\w* .{0,40}"
+                    r"(?:money|payment|fee)|recruitment (?:fraud|scam)", re.I)
+
+
+def brief(description: str | None, limit: int) -> str:
+    """The parts of a job post that say what the job needs, in their original order and at most `limit` characters.
+
+    Company introductions, benefits and legal notes are left out, so they don't push the requirements out.
+    """
+    parts: list[tuple[int, str]] = []  # (0 needed, 1 other, 2 left out), text
+    section, after_gap, has_text = 1, False, False
+    for raw in (description or "").splitlines():
+        line = " ".join(raw.split())
+        if not line:
+            after_gap = True
+            continue
+        if len(line) <= 60 and not line.endswith("."):
+            if _NEEDS_HEADING.search(line):
+                section, has_text = 0, False
+            elif _COMPANY_HEADING.match(line):
+                section, has_text = 2, False
+            elif line.endswith(":") or (section == 2 and after_gap and has_text):
+                section, has_text = 1, False  # probably the next heading
+            else:
+                has_text = True
+        else:
+            has_text = True
+        after_gap = False
+        for text in [line] if len(line) <= 300 else re.split(r"(?<=[.;!?])\s+", line):
+            rank = 2 if _LEGAL.search(text) else section
+            if rank == section and _NEEDS.search(text):
+                rank = max(0, section - 1)  # a requirement under a company heading is still kept
+            parts.append((rank, text))
+    useful = [p for p in parts if p[0] < 2]
+    if sum(len(text) for _, text in parts) < 400 or sum(len(text) for rank, text in parts if rank == 0) < 100:
+        useful = parts  # a short post, or one whose requirements weren't recognised
+    picked: dict[int, str] = {}
+    room = limit
+    for i in sorted(range(len(useful)), key=lambda i: useful[i][0]):
+        if room < 30:
+            break
+        picked[i] = useful[i][1][:room]
+        room -= len(picked[i]) + 1
+    return "\n".join(picked[i] for i in sorted(picked))
 
 
 def required_years(text: str) -> float | None:
@@ -188,7 +244,7 @@ Preferences: roles={roles}; locations={locations}; work modes={modes}
 Score each job 0-100 for fit (90+ excellent, 75-89 strong, 60-74 partial, <60 weak). Consider core tech stack
 overlap, seniority and years required, domain, and location/work-mode fit. Judge every job on its own, using only
 what its posting says. Never assume a skill is required or matched if the posting doesn't mention it.
-Return JSON: {{"results": [{{"id": <job id>, "score": <int>, "reason": "<max 25 words>", "missing": ["<key missing skill>", ...]}}]}}
+Return JSON: {{"results": [{{"id": <job id>, "score": <int>, "reason": "<max 20 words, or max 8 words if the score is below 60>", "missing": ["<key missing skill>", at most 5]}}]}}
 
 JOBS
 {jobs}
@@ -210,7 +266,7 @@ def candidate_context(profile: dict, prefs: dict) -> dict:
 async def llm_score_batch(user_id: int, jobs: list[dict], profile: dict, prefs: dict) -> dict[int, dict]:
     blocks = []
     for j in jobs:
-        desc = re.sub(r"\s+", " ", j.get("description") or "")[:DESCRIPTION_CHARS] or "(description not available)"
+        desc = brief(j.get("description"), DESCRIPTION_CHARS) or "(description not available)"
         blocks.append(f"[id={j['id']}] {j['title']} | {j['company']} | {j['location']}\n{desc}")
     prompt = SCORE_PROMPT.format(jobs="\n\n".join(blocks), **candidate_context(profile, prefs))
     data, _ = await llm.service(user_id).ask_json(prompt, SCORE_SYSTEM, model=prefs.get("score_model"),

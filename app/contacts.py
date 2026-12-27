@@ -219,47 +219,59 @@ def _check(user_id: int, prefs: dict) -> None:
                                 "account limited, so try again tomorrow.")
 
 
-async def find(user_id: int, prefs: dict, jobs: list[dict], progress: Callable[[str], None] = lambda text: None) -> int:
-    """Look up and save contacts for these jobs. Returns how many jobs got at least one."""
+async def find(user_id: int, prefs: dict, jobs: list[dict], progress: Callable[[str], None] = lambda text: None) -> tuple[int, int]:
+    """Look up and save contacts for these jobs, as far as today's limit allows.
+
+    Returns how many jobs got at least one, and how many have to wait for another day.
+    """
     if not jobs:
-        return 0
+        return 0, 0
     _check(user_id, prefs)
-    helped = 0
+    helped = waiting = failures = 0
+    left = _lookups_left(user_id)  # counts failed lookups too, because they also open pages
     mgr = browser.manager(user_id)
     async with mgr.session(visible=bool(prefs.get("portal_show_browser"))) as ctx:
         if not (await mgr.detect_logins(ctx)).get("linkedin"):
             raise LookupUnavailable("LinkedIn has logged you out. Connect it again in Settings → Job portals.")
         page = await ctx.new_page()
         for n, job in enumerate(jobs, 1):
-            if _lookups_left(user_id) <= 0:
-                break
+            known = _known_colleagues(user_id, job)
+            free = bool(known) and job["source"] != "linkedin"  # opens no page
+            if not free and (left <= 0 or failures >= 3):
+                waiting += 1
+                continue
             progress(f"Finding contacts on LinkedIn: job {n} of {len(jobs)}")
-            if n > 1:
-                await pause()
+            if not free:
+                left -= 1
+                if n > 1:
+                    await pause()
             try:
-                result = await look_up(page, job, _known_colleagues(user_id, job))
+                result = await look_up(page, job, known)
+                failures = 0
             except PortalBlocked as exc:
                 raise LookupUnavailable(str(exc)) from exc
             except Exception as exc:  # noqa: BLE001 - one unreadable page shouldn't stop the others
                 log.warning("contact lookup failed", exc_info=True)
                 if len(jobs) == 1:
                     raise LookupUnavailable("LinkedIn's page couldn't be read. Try again later.") from exc
+                failures += 1
                 continue
             helped += bool(result["people"])
             db.execute("UPDATE jobs SET contacts_json=?, contacts_at=? WHERE id=?",
                        (json.dumps(result), db.now(), job["id"]))
-    return helped
+    return helped, waiting
 
 
 async def find_for_run(user_id: int, prefs: dict, emit: Callable[..., None], progress: Callable[[str], None]) -> int:
-    """Contacts for the best open jobs that haven't been looked up yet."""
+    """Contacts for every job to review that hasn't been looked up yet, best first."""
     jobs = db.query("SELECT * FROM jobs WHERE user_id=? AND status IN ('ready','matched') AND contacts_json IS NULL "
-                    "ORDER BY score DESC, found_at DESC LIMIT ?", (user_id, int(prefs.get("contacts_per_run") or 0)))
+                    "ORDER BY score DESC, found_at DESC", (user_id,))
     try:
-        found = await find(user_id, prefs, jobs, progress)
+        found, waiting = await find(user_id, prefs, jobs, progress)
     except (LookupUnavailable, browser.BrowserBusy, browser.BrowserUnavailable) as exc:
         emit(f"Contacts not looked up: {exc}", "warn")
         return 0
     if jobs:
-        emit(f"Contacts found for {found} of {len(jobs)} jobs")
+        later = f". {waiting} more wait for another day to protect your LinkedIn account" if waiting else ""
+        emit(f"Contacts found for {found} of {len(jobs) - waiting} jobs{later}")
     return found

@@ -18,6 +18,7 @@ from .config import ALLOWED_RESUME_EXT, APP_NAME, COUNTRY, MAX_RESUME_BYTES, ses
 from .prefs import from_form, suggest_from_profile, with_defaults
 from .profile import build_profile, profile_from_form
 from .resume import extract_text
+from .sources.companies import COMPANIES
 
 APP_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
@@ -51,6 +52,7 @@ STATUS_LABELS = {
     "filtered": "Filtered out", "duplicate": "Same job, listed twice",
 }
 ALL_TAB_JOBS = 30
+TEMPLATE_USED = "Gemini isn't available right now, so this is a basic template. You can rewrite it later."
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 PHOTO_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 MANUAL_STATUSES = ["matched", "ready", "applied", "interview", "offer", "rejected", "skipped"]
@@ -399,7 +401,7 @@ async def dashboard(request: Request, tab: str = ""):
     steps = [
         {"done": True, "title": "Add your resume and preferences"},
         {"done": ai["connected"], "title": "Connect Gemini", "url": "/ai?next=/dashboard", "action": "Add key",
-         "text": "Free AI that scores jobs and writes your letters."},
+         "text": "Free AI that scores jobs and writes your messages and letters."},
         {"done": connected or can_search, "title": "Connect a job portal", "url": "#portals", "action": "Choose",
          "text": "Log in to LinkedIn, Naukri or others in your own browser."},
         {"done": can_search, "title": "Allow searching", "url": "/settings#portals", "action": "Review",
@@ -485,11 +487,25 @@ async def job_kit(request: Request, job_id: int, next_url: str = Form("")):
     user = require_user(request)
     job = _get_job(user["id"], job_id)
     row = db.get_profile_row(user["id"])
-    kits = await agent.prepare_kits(user["id"], [job], row["profile"], with_defaults(row["prefs"]),
-                                    row.get("resume_text") or "")
-    kit = kits[job_id]
-    if kit.get("generated_by") != "gemini":
-        flash(request, "Gemini isn't available right now, so this is a basic template. You can rewrite it later.", "info")
+    kits = await agent.write(writer.LETTER, user["id"], [job], row["profile"], with_defaults(row["prefs"]),
+                             row.get("resume_text") or "")
+    if kits[job_id]["generated_by"] != "gemini":
+        flash(request, TEMPLATE_USED, "info")
+    return RedirectResponse(_local_path(next_url, f"/jobs/{job_id}"), status_code=303)
+
+
+async def _write_messages(request: Request, user_id: int, job: dict) -> None:
+    row = db.get_profile_row(user_id)
+    kits = await agent.write(writer.MESSAGES, user_id, [job], row["profile"], with_defaults(row["prefs"]),
+                             row.get("resume_text") or "")
+    if kits[job["id"]]["messages_by"] != "gemini":
+        flash(request, TEMPLATE_USED, "info")
+
+
+@app.post("/jobs/{job_id}/messages")
+async def job_messages(request: Request, job_id: int, next_url: str = Form("")):
+    user = require_user(request)
+    await _write_messages(request, user["id"], _get_job(user["id"], job_id))
     return RedirectResponse(_local_path(next_url, f"/jobs/{job_id}"), status_code=303)
 
 
@@ -497,8 +513,13 @@ async def job_kit(request: Request, job_id: int, next_url: str = Form("")):
 async def job_contacts(request: Request, job_id: int, next_url: str = Form("")):
     user = require_user(request)
     job = _get_job(user["id"], job_id)
+    prefs = with_defaults(db.get_profile_row(user["id"])["prefs"])
     try:
-        if not await contacts.find(user["id"], with_defaults(db.get_profile_row(user["id"])["prefs"]), [job]):
+        found, _ = await contacts.find(user["id"], prefs, [job])
+        job = _get_job(user["id"], job_id)
+        if prefs["auto_messages"] and writer.messages_missing(job, contacts.people_for(job)):
+            await _write_messages(request, user["id"], job)
+        if not found:
             flash(request, f"No contact at {job['company'] or 'this company'} was found on LinkedIn. You can use the search links instead.", "info")
     except (contacts.LookupUnavailable, browser.BrowserBusy, browser.BrowserUnavailable) as exc:
         flash(request, str(exc), "error")
@@ -562,6 +583,7 @@ async def settings(request: Request):
     return render(request, "settings.html", profile=row["profile"], prefs=with_defaults(row["prefs"]),
                   resume_filename=row["resume_filename"],
                   has_gmail=security.has_secret(uid, "gmail_app_password"),
+                  company_names=sorted((c.name for c in COMPANIES), key=str.lower),
                   **portal_context(request, uid))
 
 
@@ -638,9 +660,9 @@ async def settings_portals(request: Request):
     prefs["portals"] = [p for p in browser.PLATFORMS if form.get(f"portal_{p}") == "on"]
     prefs["portal_risk_ack"] = form.get("portal_risk_ack") == "on"
     prefs["portal_show_browser"] = form.get("portal_show_browser") == "on"
+    prefs["auto_contacts"] = form.get("auto_contacts") == "on"
     try:
         prefs["portal_top_jobs"] = max(1, min(25, int(form.get("portal_top_jobs") or prefs["portal_top_jobs"])))
-        prefs["contacts_per_run"] = max(0, min(10, int(form.get("contacts_per_run") or 0)))
     except ValueError:
         pass
     db.save_prefs(uid, prefs)
@@ -654,7 +676,7 @@ async def settings_portals(request: Request):
 @app.post("/portals/{platform}/connect")
 async def portal_connect(request: Request, platform: str, next_url: str = Form("")):
     user = require_user(request)
-    if platform not in browser.PLATFORMS:
+    if platform not in browser.LOGIN_PLATFORMS:
         raise HTTPException(404)
     try:
         await browser.manager(user["id"]).open_login(platform)
@@ -682,7 +704,7 @@ async def api_portals(request: Request):
 @app.post("/portals/{platform}/disconnect")
 async def portal_disconnect(request: Request, platform: str, next_url: str = Form("")):
     user = require_user(request)
-    if platform not in browser.PLATFORMS:
+    if platform not in browser.LOGIN_PLATFORMS:
         raise HTTPException(404)
     try:
         await browser.manager(user["id"]).disconnect(platform)

@@ -21,9 +21,18 @@
     <summary>Who to contact{% if j.people %}: {{ j.people[0].name or j.people[0].email }} <span class="muted small">({{ j.people[0].label }}{% if j.people | length > 1 %}, {{ j.people | length - 1 }} more{% endif %})</span>{% endif %}</summary>
     {% with job = j, people = j.people, kit = j.kit, company_url = j.company_url, looked_up = j.looked_up, search_links = j.search_links %}{% include "_contacts.html" %}{% endwith %}
   </details>
-  {% if j.kit %}
+  {% if j.kit and j.kit.connection_note %}
   <details class="kit">
-    <summary>Cover letter, email and LinkedIn messages{% if j.kit.generated_by == 'template' %} <span class="muted small">(basic template)</span>{% endif %}</summary>
+    <summary>LinkedIn invitation and message{% if j.kit.messages_by == 'template' %} <span class="muted small">(basic template)</span>{% endif %}</summary>
+    <div class="kit-part"><h4>LinkedIn invitation <span class="muted small">{{ j.kit.connection_note | length }} characters</span></h4><button type="button" class="small-btn copy" data-copy="#invite-{{ j.id }}">Copy</button></div>
+    <pre id="invite-{{ j.id }}" class="text">{{ j.kit.connection_note }}</pre>
+    <div class="kit-part"><h4>LinkedIn message</h4><button type="button" class="small-btn copy" data-copy="#note-{{ j.id }}">Copy</button></div>
+    <pre id="note-{{ j.id }}" class="text">{{ j.kit.linkedin_message }}</pre>
+  </details>
+  {% endif %}
+  {% if j.kit and j.kit.cover_letter %}
+  <details class="kit">
+    <summary>Cover letter and email{% if j.kit.generated_by == 'template' %} <span class="muted small">(basic template)</span>{% endif %}</summary>
     <div class="kit-part"><h4>Cover letter</h4><button type="button" class="small-btn copy" data-copy="#cover-{{ j.id }}">Copy</button></div>
     <pre id="cover-{{ j.id }}" class="text">{{ j.kit.cover_letter }}</pre>
     <div class="kit-part"><h4>Email</h4><button type="button" class="small-btn copy" data-copy="#email-{{ j.id }}">Copy</button>
@@ -31,12 +40,6 @@
     {% with kit = j.kit, company = j.company %}{% include "_email_to.html" %}{% endwith %}
     <p class="small"><b>Subject:</b> {{ j.kit.email_subject }}</p>
     <pre id="email-{{ j.id }}" class="text">{{ j.kit.email_body }}</pre>
-    {% if j.kit.connection_note %}
-    <div class="kit-part"><h4>LinkedIn invitation <span class="muted small">{{ j.kit.connection_note | length }} characters</span></h4><button type="button" class="small-btn copy" data-copy="#invite-{{ j.id }}">Copy</button></div>
-    <pre id="invite-{{ j.id }}" class="text">{{ j.kit.connection_note }}</pre>
-    {% endif %}
-    <div class="kit-part"><h4>LinkedIn message</h4><button type="button" class="small-btn copy" data-copy="#note-{{ j.id }}">Copy</button></div>
-    <pre id="note-{{ j.id }}" class="text">{{ j.kit.recruiter_message }}</pre>
     <p class="small"><a href="/jobs/{{ j.id }}">Screening answers and interview prep →</a></p>
   </details>
   {% endif %}
@@ -47,9 +50,14 @@
       <input type="hidden" name="status" value="applied"><input type="hidden" name="next_url" value="{{ back }}">
       <button class="success">✔ Mark as applied</button>
     </form>
-    {% if not j.kit or (ai.connected and (j.kit.generated_by == 'template' or not j.kit.connection_note)) %}
+    {% if not j.kit or not j.kit.cover_letter or (ai.connected and j.kit.generated_by == 'template') %}
     <form method="post" action="/jobs/{{ j.id }}/kit" data-busy="Writing…">
-      <input type="hidden" name="next_url" value="{{ back }}"><button>{{ 'Write letter and email' if not j.kit else 'Rewrite with AI' if j.kit.generated_by == 'template' else 'Rewrite in the new style' }}</button>
+      <input type="hidden" name="next_url" value="{{ back }}"><button>{{ 'Rewrite letter with AI' if j.kit and j.kit.cover_letter else 'Write cover letter and email' }}</button>
+    </form>
+    {% endif %}
+    {% if ai.connected and j.kit and j.kit.connection_note and j.kit.messages_by == 'template' or j.people and not (j.kit and j.kit.connection_note) %}
+    <form method="post" action="/jobs/{{ j.id }}/messages" data-busy="Writing…">
+      <input type="hidden" name="next_url" value="{{ back }}"><button>{{ 'Rewrite messages with AI' if j.kit and j.kit.connection_note else 'Write LinkedIn messages' }}</button>
     </form>
     {% endif %}
     <form method="post" action="/jobs/{{ j.id }}/status" class="push">

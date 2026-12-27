@@ -15,8 +15,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "expected_salary": "",
     "notice_period": "",
     "min_match_score": 70,
-    "auto_prepare_kits": True,
-    "max_kits_per_cycle": 15,
+    "auto_messages": True,
     "use_llm": True,
     "max_llm_calls_per_day": 150,
     "score_model": models.BASE,
@@ -27,20 +26,24 @@ DEFAULT_PREFS: dict[str, Any] = {
     "portals": [],
     "portal_risk_ack": False,
     "portal_top_jobs": 15,
-    "contacts_per_run": 5,
+    "auto_contacts": True,
     "portal_show_browser": False,
 }
 
 LIST_FIELDS = {"target_roles", "title_keywords", "exclude_title_keywords", "locations", "exclude_companies"}
-INT_FIELDS = {"posted_within_days": (1, 90), "min_match_score": (0, 100), "max_kits_per_cycle": (0, 50),
+INT_FIELDS = {"posted_within_days": (1, 90), "min_match_score": (0, 100),
               "max_llm_calls_per_day": (0, 2000), "email_lookback_days": (1, 60)}
-AI_BOOL_FIELDS = ("auto_prepare_kits", "use_llm")
+AI_BOOL_FIELDS = ("auto_messages", "use_llm")
+RENAMED = {"auto_messages": "auto_prepare_kits", "auto_contacts": "contacts_per_run"}  # new name: old name, on or off
 TEXT_FIELDS = {"expected_salary", "notice_period"}
 
 
 def with_defaults(prefs: dict | None) -> dict:
     """Saved preferences plus defaults. Settings that no longer exist are dropped."""
-    prefs = prefs or {}
+    prefs = dict(prefs or {})
+    for new, old in RENAMED.items():
+        if new not in prefs and old in prefs:
+            prefs[new] = bool(prefs[old])
     return {key: prefs.get(key, default) for key, default in DEFAULT_PREFS.items()}
 
 

@@ -14,7 +14,7 @@ class Model:
     waits: tuple[int, ...] = (8,)  # pauses before each retry; few, because failed requests may count too
     thinking: str | None = None
     score_batch: int = 20  # jobs per request
-    letter_batch: int = 5  # letters per request
+    message_batch: int = 10  # jobs per request when writing LinkedIn messages
     index: int | None = None  # Artificial Analysis Intelligence Index v5.1, at the model's highest thinking level
     work: int | None = None  # GDPval-AA v2.1, a rating of realistic office work
     wait: int | None = None  # seconds until the first answer, measured by Artificial Analysis
@@ -23,7 +23,7 @@ class Model:
 RATINGS_CHECKED = "23 Dec 2026"
 MODELS = {m.id: m for m in (
     Model("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite", "Fastest, with a very high free limit. Good for scoring many jobs.",
-          free_per_day=500, gap=4.5, waits=(6, 20, 45), score_batch=12, letter_batch=4, work=1000, wait=4),
+          free_per_day=500, gap=4.5, waits=(6, 20, 45), score_batch=12, message_batch=8, work=1000, wait=4),
     Model("gemini-helium", "Gemini Helium", "Google's newest free model, with the highest intelligence rating here.",
           free_per_day=20, thinking="high", index=55, wait=26),
     Model("gemini-4-hydrogen", "Gemini 4 Hydrogen", "Slightly older than Helium. Useful as a second free allowance.",

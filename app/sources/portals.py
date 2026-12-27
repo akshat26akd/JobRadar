@@ -339,7 +339,7 @@ DETAIL = {"linkedin": linkedin_detail, "indeed": indeed_detail, "naukri": naukri
           "instahyre": instahyre_detail, "wellfound": wellfound_detail}
 
 
-def _record(user_id: int, platform: str, result: str) -> None:
+def record(user_id: int, platform: str, result: str) -> None:
     db.execute("INSERT INTO portal_status (user_id, platform, last_search_at, last_result) VALUES (?, ?, ?, ?) "
                "ON CONFLICT(user_id, platform) DO UPDATE SET last_search_at=excluded.last_search_at, "
                "last_result=excluded.last_result", (user_id, platform, db.now(), result[:300]))
@@ -358,15 +358,57 @@ def search_plan(prefs: dict, profile: dict) -> list[tuple[str, str]]:
     return plan
 
 
+async def _search(page, platform: str, searches: list[tuple[str, str]], prefs: dict, profile: dict,
+                  found: dict[str, dict], progress: Callable[[int], None]) -> tuple[str, bool]:
+    """Adds every posting to `found`. Returns what went wrong, if anything, and whether searching stopped early.
+
+    One failed search is skipped. A block, or two failures in a row, ends the searching but keeps what was found.
+    """
+    pages = max(1, min(3, RESULT_PAGES // len(searches)))
+    problem: Exception | None = None
+    skipped = in_a_row = 0
+    note, stopped = "", False
+    for n, (role, loc) in enumerate(searches, 1):
+        progress(n)
+        try:
+            for page_no in range(pages):
+                batch = await SEARCH[platform](page, role, loc, prefs, profile, page_no)
+                fresh = [j for j in batch if j["external_id"] not in found]
+                found.update((j["external_id"], j) for j in fresh)
+                await pause()
+                if not fresh:
+                    break
+            in_a_row = 0
+        except PortalBlocked as exc:
+            problem, stopped = exc, True
+            note = f"stopped at search {n} of {len(searches)}: {exc}"
+        except Exception as exc:  # noqa: BLE001
+            problem = exc
+            skipped += 1
+            in_a_row += 1
+            stopped = in_a_row == 2
+            note = (f"stopped at search {n} of {len(searches)} after two failures in a row ({type(exc).__name__})" if stopped
+                    else f"{skipped} of {len(searches)} searches failed and were skipped ({type(exc).__name__})")
+            await pause()
+        if stopped:
+            break
+    if problem and not found:
+        raise problem
+    return note, stopped
+
+
 async def run(user_id: int, prefs: dict, profile: dict, shortlist: Callable[[list[dict]], list[dict]],
               fits: Callable[[dict], bool], emit: Callable[[str, str], None], progress: Callable[[str], None],
               save: Callable[[list[dict]], None]) -> None:
-    """Search the enabled portals. After each one, `save` gets every posting found there, known ones included.
+    """Search the enabled portals. After each one, `save` gets every posting found there, known ones included, even if
+    the portal failed partway or the user pressed Stop.
 
     `shortlist` orders the postings worth opening. They are read until enough of them still pass `fits`.
     """
     top = int(prefs.get("portal_top_jobs") or 15)
     enabled = [p for p in prefs.get("portals") or [] if p in SEARCH]
+    if not enabled and "companies" in (prefs.get("portals") or []):
+        return  # companies.py searches those
     if not enabled:
         emit("Nothing to search: connect and tick at least one portal in Settings → Job portals", "warn")
         return
@@ -393,51 +435,49 @@ async def run(user_id: int, prefs: dict, profile: dict, shortlist: Callable[[lis
                 try:
                     # Instahyre searches by skill only, so each role is searched once whatever the city.
                     searches = list({r: (r, l) for r, l in plan}.values()) if platform == "instahyre" else plan
-                    pages = max(1, min(3, RESULT_PAGES // len(searches)))
-                    for n, (role, loc) in enumerate(searches, 1):
-                        progress(f"Searching {where}: search {n} of {len(searches)}")
-                        for page_no in range(pages):
-                            batch = await SEARCH[platform](page, role, loc, prefs, profile, page_no)
-                            fresh = [j for j in batch if j["external_id"] not in found]
-                            found.update((j["external_id"], j) for j in fresh)
-                            await pause()
-                            if not fresh:
+                    try:
+                        note, stopped = await _search(
+                            page, platform, searches, prefs, profile, found,
+                            lambda n: progress(f"Searching {where}: search {n} of {len(searches)}"))
+                        if note:
+                            emit(f"{label}: {note}", "warn")
+                        new = [j for j in found.values() if (platform, j["external_id"]) not in known]
+                        candidates = shortlist([j for j in found.values()
+                                                if (platform, j["external_id"]) not in known - unread])[:top + SPARE_JOBS]
+                        # After an early stop the site is left alone. Unread jobs are opened in the next run.
+                        if stopped or (platform in FULL_TEXT_NEEDS_LOGIN and not logins.get(platform)):
+                            candidates = []
+                        detailed = failed = good = 0
+                        for opened, job in enumerate(candidates, 1):
+                            if good >= top:
                                 break
-                    new = [j for j in found.values() if (platform, j["external_id"]) not in known]
-                    candidates = shortlist([j for j in found.values()
-                                            if (platform, j["external_id"]) not in known - unread])[:top + SPARE_JOBS]
-                    if platform in FULL_TEXT_NEEDS_LOGIN and not logins.get(platform):
-                        candidates = []
-                    detailed = failed = good = 0
-                    for opened, job in enumerate(candidates, 1):
-                        if good >= top:
-                            break
-                        progress(f"Reading the best jobs on {where}: opening job {opened}, {good} suitable so far, stops at {top}")
-                        try:
-                            text = await DETAIL[platform](page, job, logins.get(platform))
-                            if text and len(text) > len(job["description"] or ""):
-                                job["description"] = text.strip()[:8000]
-                                detailed += 1
-                        except PortalBlocked as exc:
-                            emit(f"{label}: {exc}", "warn")
-                            break
-                        except Exception:  # noqa: BLE001
-                            failed += 1
-                        good += fits(job)
-                        await pause()
-                    extra = f", {failed} couldn't be opened" if failed else ""
-                    msg = (f"{len(found)} jobs, {len(new)} new, {len(found) - len(new)} already listed earlier, "
-                           f"{detailed} read in full{extra}"
-                           f"{'' if logins.get(platform) else ' (not connected, searched as a guest)'}")
-                    emit(f"{label}: {msg}", "info")
-                    _record(user_id, platform, msg)
-                    save(list(found.values()))
+                            progress(f"Reading the best jobs on {where}: opening job {opened}, {good} suitable so far, stops at {top}")
+                            try:
+                                text = await DETAIL[platform](page, job, logins.get(platform))
+                                if text and len(text) > len(job["description"] or ""):
+                                    job["description"] = text.strip()[:8000]
+                                    detailed += 1
+                            except PortalBlocked as exc:
+                                emit(f"{label}: {exc}", "warn")
+                                break
+                            except Exception:  # noqa: BLE001
+                                failed += 1
+                            good += fits(job)
+                            await pause()
+                        extra = f", {failed} couldn't be opened" if failed else ""
+                        msg = (f"{len(found)} jobs, {len(new)} new, {len(found) - len(new)} already listed earlier, "
+                               f"{detailed} read in full{extra}{', search stopped early' if stopped else ''}"
+                               f"{'' if logins.get(platform) else ' (not connected, searched as a guest)'}")
+                        emit(f"{label}: {msg}", "info")
+                        record(user_id, platform, msg)
+                    finally:
+                        save(list(found.values()))
                 except PortalBlocked as exc:
                     emit(f"{label}: {exc}", "warn")
-                    _record(user_id, platform, f"Blocked: {exc}")
+                    record(user_id, platform, f"Blocked: {exc}")
                 except Exception as exc:  # noqa: BLE001
                     emit(f"{label} failed: {type(exc).__name__}: {str(exc)[:160]}", "warn")
-                    _record(user_id, platform, f"Error: {type(exc).__name__}")
+                    record(user_id, platform, f"Error: {type(exc).__name__}")
     except browser.BrowserBusy as exc:
         emit(f"Portals not searched: {exc}", "warn")
     except browser.BrowserUnavailable as exc:

@@ -40,7 +40,9 @@ PLATFORMS: dict[str, dict[str, Any]] = {
                   "domain": "instahyre.com", "auth_cookies": ["sessionid"]},
     "wellfound": {"label": "Wellfound", "login_url": "https://wellfound.com/login",
                   "domain": "wellfound.com", "auth_cookies": ["rl_user_id"]},
+    "companies": {"label": "Company sites"},  # public career sites, searched without a login or browser
 }
+LOGIN_PLATFORMS = {key: p for key, p in PLATFORMS.items() if "login_url" in p}
 
 STEALTH_ARGS = ["--disable-blink-features=AutomationControlled", "--no-first-run", "--no-default-browser-check"]
 
@@ -187,7 +189,7 @@ async def _open_window_cookies(port: int) -> list[dict]:
 
 def _logins(cookies: list[dict]) -> dict[str, bool]:
     result = {}
-    for name, meta in PLATFORMS.items():
+    for name, meta in LOGIN_PLATFORMS.items():
         names = {c["name"] for c in cookies if c.get("domain", "").lstrip(".").endswith(meta["domain"])}
         result[name] = any(n in names for n in meta["auth_cookies"])
     return result

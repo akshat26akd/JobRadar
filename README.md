@@ -1,7 +1,8 @@
 # JobRadar
 
-A personal job-hunting app that runs **on your own Windows computer**. Press **Run once** and it searches your job portals for
-jobs in India, scores them against your resume, writes your letters and messages, and finds people to contact. Then it stops.
+A personal job-hunting app that runs **on your own Windows computer**. Press **Run once** and it searches your job portals
+and the career sites of 165 well-known companies for jobs in India, scores them against your resume, finds people to contact and writes your
+LinkedIn messages. Then it stops. Cover letters and emails are written when you ask for them.
 You do the applying.
 
 The AI is **Google Gemini**, used with your own free API key. A Google AI Pro subscription isn't needed and doesn't raise the limits.
@@ -15,7 +16,7 @@ The AI is **Google Gemini**, used with your own free API key. A Google AI Pro su
    off, and paste the key into the app.
 5. **Upload your resume** (PDF, DOCX or TXT), check your profile, and set your job titles, cities and work mode.
 6. On the dashboard, click **Connect** next to each portal and log in. The window closes by itself.
-7. In **Settings → Job portals**, tick the portals to search, read and tick the note about their rules, and save.
+7. In **Settings → Job portals**, tick the portals and **Company sites** to search, read and tick the note about their rules, and save.
 8. Press **▶ Run once**.
 
 ## Everyday use
@@ -23,15 +24,15 @@ The AI is **Google Gemini**, used with your own free API key. A Google AI Pro su
 1. Start `start.bat` and press **Run once**. There is no timer; it searches only when you press it.
 2. Look through **Your best matches**. **All** shows the 30 best open jobs from every portal, and each portal has its own tab.
    Jobs are marked **New** or **Already listed**.
-3. Open **Who to contact** and the letters, and read them before you send anything. If the AI gets a letter wrong, that job gets a
-   basic template instead.
+3. Open **Who to contact** and the LinkedIn messages. If you need a cover letter or email, press **Write cover letter and email** on
+   that job. Read everything before you send it. If the AI gets a text wrong, that job gets a basic template instead.
 4. Press **Apply**, then **Mark as applied**.
 
 | Where | What you can change |
 |---|---|
-| **AI** page | Gemini key, models, minimum score, letters per run, daily request limit |
+| **AI** page | Gemini key, models, minimum score, LinkedIn messages on or off, daily request limit |
 | Settings → Job preferences | Job titles, cities, work mode, salary, notice period, filters |
-| Settings → Job portals | Portals to search, jobs to read per portal (15), contacts to look up per run (5) |
+| Settings → Job portals | Portals to search, jobs to read per portal (15), automatic contacts on or off |
 | Settings → Resume and profile | Resume, skills, achievements |
 | Settings → Gmail updates | Moves applications to Interview, Offer or Rejected based on your email (optional) |
 | Settings → Account | Name (signs your letters), photo, password, delete account |
@@ -41,6 +42,8 @@ The AI is **Google Gemini**, used with your own free API key. A Google AI Pro su
 | **Run once** opens Settings | No portal is ticked, or the note about their rules isn't. Tick, save and run again |
 | A portal is no longer connected | Click **Connect** and log in again |
 | A portal finds 0 jobs | Open the **Run log** on the dashboard. The site may want a login or captcha, or may have changed its pages, which needs a fix in `app/sources/portals.py` |
+| "Stopped at search 3 of 10" in the run log | The portal asked for a login or failed twice in a row. The jobs found before that are kept, and the unread ones are opened in the next run |
+| "Company sites that couldn't be read" in the run log | Normal for a few of them. They are tried again in the next run. If the same company fails every time, its site has changed, which needs a fix in `app/sources/companies.py` |
 | "AI scoring paused" in the run log | A limit was reached or Gemini is unavailable. Run again later; the waiting jobs are kept |
 | "LinkedIn is limiting requests" | Wait a day before looking up more contacts |
 
@@ -59,12 +62,18 @@ again and reconnect the portals, because Windows encrypts them for one computer 
 | Filter | Job title, city, work mode, posting age, experience, and the words and companies you skip | none |
 | Read | Everything found is compared, and the best 15 per portal are opened and read. Up to 10 more replace ones that don't fit | none |
 | Duplicates | The same job on several portals is shown once, with links to the others | none |
-| Score | New jobs get 0-100 with a reason and missing skills, 12 per request | up to 7 with all 5 portals |
-| Letters | For the best 15 matches: cover letter, email, LinkedIn invitation, recruiter and referral messages, screening answers, resume tips and interview prep, 5 jobs per request | up to 3 |
-| Contacts | People to contact for the best 5 matches not looked up before | none |
+| Score | New jobs get 0-100 with a reason and missing skills, 12 per request | up to 8 with everything ticked |
+| Contacts | People to contact for all jobs to review, best first, up to 15 lookups a day. The others follow on the next days | none |
+| LinkedIn messages | Invitation and message for each job with a contact, up to 10 jobs per request | 1 or 2 |
 | Gmail (optional) | Reads recent emails and updates your applications | none |
 
-A scored job isn't scored again unless its full description is read for the first time later.
+A scored job isn't scored again unless its full description is read for the first time later. A job whose description couldn't be
+read gets no automatic messages; its page can still write them.
+
+**Write cover letter and email** on a job uses 1 request. It also writes screening answers, resume tips and interview prep.
+
+To save tokens, Gemini gets only the useful part of each job post: requirements and duties first, without the company introduction,
+benefits and legal notes. The last line of each run in the **Run log** shows the AI requests and tokens used.
 
 ## Job portals
 
@@ -81,6 +90,20 @@ A scored job isn't scored again unless its full description is read for the firs
 * Searching happens in a hidden window with pauses between pages. It is **read-only**: it never applies, messages or edits anything.
 * **These sites don't allow automated searching and could limit or block your account.** Keep to about one run a day. If a portal
   shows a captcha or warning, leave it off for a few days.
+
+## Company sites
+
+Tick **Company sites** to also search companies' own career pages, such as Amazon, Google, Microsoft, Apple, NVIDIA, Adobe, Airbnb,
+Stripe, JPMorganChase, Walmart, Razorpay, Meesho and Swiggy. **Settings → Job portals** shows the full list.
+
+* They need no login, so no account can be limited. JobRadar sends them only your job titles.
+* They are searched while the portals are searched, for your first 3 job titles (2 on Workday). Up to 60 promising jobs are read, spread over the
+  companies, and the best 15 are scored.
+* About 60 companies, such as NVIDIA, Cisco and Visa, share a system called Workday that allows few searches. 10 of them take a turn
+  in each run, so all are covered in about 7 runs.
+* To leave a company out, add it to the companies to skip in **Settings → Job preferences**.
+* Not included: Meta and Goldman Sachs, whose sites forbid automated reading, and Uber, Atlassian, Booking.com, AMD, Flipkart, PhonePe and
+  Spotify, whose listings couldn't be read when checked on 27 Dec 2026.
 
 ## Who to contact
 
@@ -99,7 +122,7 @@ Up to 3 people per job, best first:
 
 ## AI models and limits
 
-Choose one model to score jobs and one to write letters on the **AI** page.
+Choose one model to score jobs and one to write messages and letters on the **AI** page.
 
 | Model | Intelligence rating | Office work rating | Starts answering in | Free requests a day |
 |---|---|---|---|---|
@@ -114,7 +137,7 @@ Choose one model to score jobs and one to write letters on the **AI** page.
   yours on the [rate limit page](https://aistudio.google.com/rate-limit); if they differ, update `app/models.py`.
 * If a model is used up or busy, Flash Lite takes over. If that is unavailable too, the rest waits for the next run.
 * Stay with one scoring model: each one marks differently, so changing it can change which jobs pass your minimum score.
-* Without a Gemini key, jobs are scored by keywords and letters are basic templates.
+* Without a Gemini key, jobs are scored by keywords and messages and letters are basic templates.
 
 ## Privacy and security
 
@@ -131,7 +154,7 @@ start.bat            starts the app (installs what it needs the first time)
 run.py               starts the local server and opens the browser
 app/main.py          web pages and forms
 app/agent.py         one run, from search to contacts
-app/sources/         portals.py: the five job portal searches
+app/sources/         portals.py: the five job portal searches; companies.py: company career sites
 app/browser.py       default browser, portal logins, hidden searching
 app/matching.py      filters, keyword score, AI scoring
 app/writer.py        letters and messages

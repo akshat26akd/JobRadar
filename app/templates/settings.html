@@ -25,6 +25,12 @@
   <p class="muted">You log in on the portal's real page in your own browser, so {{ app_name }} never sees your password. It only
     reads job listings in India and, on LinkedIn, who works at the company. It never applies, messages or changes your account.</p>
   {% set portals_back = '/settings#portals' %}{% set portal_toggles = true %}{% include "_portals.html" %}
+  <details class="more"><summary>Company sites: {{ company_names | length }} companies</summary>
+    <p class="small">{{ company_names | join(', ') }}</p>
+    <p class="muted small">Their own career pages are searched for your job titles, in India only. About 60 of them share a system that
+      allows few searches, so those take turns and each is searched about once in 7 runs. To leave a company out, add it to
+      the companies to skip in <a href="#preferences">Job preferences</a>.</p>
+  </details>
   <form method="post" action="/settings/portals" class="stack" id="portal-form">
     {% if not (prefs.portals and prefs.portal_risk_ack) %}
     <div class="flash error"><b>Searching is off.</b> {% if not prefs.portals %}Tick <b>Search this portal</b> for at least one portal above. {% endif %}{% if not prefs.portal_risk_ack %}Read and tick the box below. {% endif %}Then press <b>Save portal settings</b>.</div>
@@ -36,8 +42,9 @@
       <div class="stack">
         <label>Best jobs to read per portal <small>All results are compared first. Only the most promising are opened, scored and shown.</small>
           <input type="number" name="portal_top_jobs" min="1" max="25" value="{{ prefs.portal_top_jobs }}"></label>
-        <label>Jobs to find contacts for in each run <small>Looks on LinkedIn for the hiring team, a recruiter or someone to refer you. Each job opens up to 3 LinkedIn pages, so keep it low. 0 turns it off.</small>
-          <input type="number" name="contacts_per_run" min="0" max="10" value="{{ prefs.contacts_per_run }}"></label>
+        <label class="inline"><input type="checkbox" name="auto_contacts" {{ 'checked' if prefs.auto_contacts }}>
+          <span>Find contacts for all jobs to review. Looks on LinkedIn for the hiring team, a recruiter or someone to refer you, for up to
+            15 jobs a day, best first. The others follow on the next days, which protects your LinkedIn account.</span></label>
         <label class="inline"><input type="checkbox" name="portal_show_browser" {{ 'checked' if prefs.portal_show_browser }}> Show the browser window while searching</label>
         <p class="muted small">Up to 5 job titles and 5 cities are searched. A lower number is quicker and gentler on your accounts. Indeed only shows full job descriptions when connected.</p>
       </div>

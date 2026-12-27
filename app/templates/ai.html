@@ -4,7 +4,7 @@
 <div class="narrow">
 <div class="card">
   <h1>Gemini AI</h1>
-  <p class="muted">Google Gemini reads your resume, scores jobs and writes your letters. The free plan is enough.</p>
+  <p class="muted">Google Gemini reads your resume, scores jobs and writes your messages and letters. The free plan is enough.</p>
   {% if status.connected %}
   <div class="flash success">✔ Connected</div>
   <p><b>{{ calls_today }}</b> of {{ budget }} requests used today
@@ -30,21 +30,21 @@
   {% if next_url and not status.connected %}<p class="foot"><a href="{{ next_url }}">Skip for now →</a></p>{% endif %}
 </div>
 <form class="card stack" id="settings" method="post" action="/ai/settings">
-  <h2>Scoring and letters</h2>
+  <h2>Scoring and messages</h2>
   <input type="hidden" name="_ai_form" value="1">
   <label class="inline"><input type="checkbox" name="use_llm" {{ 'checked' if prefs.use_llm }}> Score jobs with Gemini (otherwise by matching keywords)</label>
-  <label class="inline"><input type="checkbox" name="auto_prepare_kits" {{ 'checked' if prefs.auto_prepare_kits }}> Write a cover letter, email and LinkedIn messages for the best matches</label>
-  <div class="grid3">
+  <label class="inline"><input type="checkbox" name="auto_messages" {{ 'checked' if prefs.auto_messages }}> Write a LinkedIn invitation and message for each job with a contact</label>
+  <p class="muted small">Cover letters and emails are written only when you press the button on a job. Each one uses 1 AI request.</p>
+  <div class="grid2">
     <label>Show jobs scoring at least (0-100) <input type="number" name="min_match_score" min="0" max="100" value="{{ prefs.min_match_score }}"></label>
-    <label>Letters to write per run <input type="number" name="max_kits_per_cycle" min="0" max="50" value="{{ prefs.max_kits_per_cycle }}"></label>
     <label>AI requests allowed per day <input type="number" name="max_llm_calls_per_day" min="0" max="2000" value="{{ prefs.max_llm_calls_per_day }}"></label>
   </div>
-  <p class="muted small">A run with all 5 portals uses about 10 AI requests. A new minimum score applies to jobs scored from now on.</p>
+  <p class="muted small">A run with every portal and the company sites uses about 10 AI requests. A new minimum score applies to jobs scored from now on.</p>
   <div class="row-end"><button class="primary">Save AI settings</button></div>
 </form>
 <form class="card" id="models" method="post" action="/ai/models">
   <h2>Choose your AI models</h2>
-  <p class="muted">Pick one model to score jobs and one to write letters. Stronger models usually write better but have a small
+  <p class="muted">Pick one model to score jobs and one to write messages and letters. Stronger models usually write better but have a small
     free limit. If your choice is used up or busy, {{ (models | selectattr('id', 'equalto', base) | first).label }} takes over.</p>
   {% for m in models %}
   <div class="model">
@@ -61,7 +61,7 @@
       <label class="toggle"><input type="radio" name="score_model" value="{{ m.id }}" {{ 'checked' if prefs.score_model == m.id }}><span>Score jobs</span></label>
       <label class="toggle"><input type="radio" name="letter_model" value="{{ m.id }}" {{ 'checked' if prefs.letter_model == m.id }}><span>Write letters</span></label>
     </div>
-    {% if m.free_per_day and m.free_per_day < 100 %}<p class="muted small">Free limit allows about {{ m.free_per_day // 5 }} runs a day for one of these jobs, or {{ m.free_per_day // 9 }} for both.</p>{% endif %}
+    {% if m.free_per_day and m.free_per_day < 100 %}<p class="muted small">Free limit allows about {{ m.free_per_day // 5 }} runs a day for one of these jobs, or {{ m.free_per_day // 7 }} for both.</p>{% endif %}
   </div>
   {% endfor %}
   <details class="more"><summary>About these ratings</summary>
