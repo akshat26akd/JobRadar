@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "shared/logos.html" as logos %}
 {% block content %}
 <section class="hero" id="hero">
   <div class="hero-text">
@@ -59,7 +60,7 @@
     <h2>Your best next step</h2>
     <div class="match-head">
       <div class="ring s{{ (next_job.score or 0) // 10 }}" style="--v:{{ next_job.score or 0 }}" role="img" aria-label="Match score {{ next_job.score or 0 }} out of 100"><b>{{ next_job.score or '–' }}</b></div>
-      <div class="match-title"><h3>{{ next_job.title }}</h3><p>{{ next_job.company or 'Company not shown' }}</p></div>
+      <div class="match-title"><h3>{{ next_job.title }}</h3><p>{{ logos.company(next_job.company) }}{{ next_job.company or 'Company not shown' }}</p></div>
     </div>
     <a class="button primary" href="/jobs/{{ next_job.id }}">Open this job</a>
   </div>
@@ -73,7 +74,7 @@
     {% if tabs %}
     <nav class="tabs" aria-label="Job portals">
       {% for t in tabs %}
-      <a href="/dashboard?tab={{ t.key }}#matches" {% if t.key == tab %}class="on" aria-current="true"{% endif %}>{{ t.label }} <span class="count">{{ t.total }}</span>{% if t.fresh %}<span class="dot" title="{{ t.fresh }} new"></span><span class="sr"> {{ t.fresh }} new</span>{% endif %}</a>
+      <a href="/dashboard?tab={{ t.key }}#matches" {% if t.key == tab %}class="on" aria-current="true"{% endif %}>{{ logos.site(t.key) }}{{ t.label }} <span class="count">{{ t.total }}</span>{% if t.fresh %}<span class="dot" title="{{ t.fresh }} new"></span><span class="sr"> {{ t.fresh }} new</span>{% endif %}</a>
       {% endfor %}
     </nav>
     {% endif %}
@@ -100,7 +101,7 @@
     {% if quick_links %}
     <details class="card quick"><summary>Search the sites yourself</summary>
       {% for q in quick_links %}
-      <p class="small"><b>{{ q.label }}</b><br>{% for name, url in q.links.items() %}<a class="chip" href="{{ url }}" target="_blank" rel="noopener">{{ name }} ↗</a>{% endfor %}</p>
+      <p class="small"><b>{{ q.label }}</b><br>{% for name, url in q.links.items() %}<a class="chip" href="{{ url }}" target="_blank" rel="noopener">{{ logos.mark(name | lower) }}{{ name }} ↗</a>{% endfor %}</p>
       {% endfor %}
     </details>
     {% endif %}

@@ -100,7 +100,7 @@ def contact_context(job: dict) -> dict:
 
 def also_on(user_id: int, job_id: int) -> list[dict]:
     """Links to other listings of the same job."""
-    return [{"label": browser.PLATFORMS[r["source"]]["label"], "url": r["url"]} for r in db.query(
+    return [{"key": r["source"], "label": browser.PLATFORMS[r["source"]]["label"], "url": r["url"]} for r in db.query(
         "SELECT source, url FROM jobs WHERE user_id=? AND duplicate_of=? AND status='duplicate' ORDER BY id",
         (user_id, job_id)) if r["source"] in browser.PLATFORMS and r["url"]]
 

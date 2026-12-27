@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% import "shared/logos.html" as logos %}
 {% block title %}Applications{% endblock %}
 {% block content %}
 <div class="page-head"><h1 class="title"><span class="badge blue"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#sent"/></svg></span>Applications</h1>
-  {% if gmail %}<form method="post" action="/mail/sync" data-busy="Checking Gmail…"><button>Check Gmail now</button></form>
-  {% else %}<a class="button" href="/settings#integrations">Update from Gmail automatically</a>{% endif %}
+  {% if gmail %}<form method="post" action="/mail/sync" data-busy="Checking Gmail…"><button>{{ logos.mark("gmail") }}Check Gmail now</button></form>
+  {% else %}<a class="button" href="/settings#integrations">{{ logos.mark("gmail") }}Update from Gmail automatically</a>{% endif %}
 </div>
 {% if rows %}
 <section class="stats" aria-label="Summary">
@@ -14,7 +15,7 @@
 <ul class="list">
   {% for j in rows %}
   <li>
-    <span class="badge c{{ j.company | tint }}" aria-hidden="true">{{ (j.company or '?')[0] | upper }}</span>
+    {{ logos.company(j.company) }}
     <div class="grow"><a href="/jobs/{{ j.id }}"><b>{{ j.title }}</b></a>
       <p class="muted small">{{ j.company }}{% if j.location %} · {{ j.location }}{% endif %} · applied {{ (j.applied_at or j.updated_at) | day }}</p></div>
     <span class="pill {{ j.status }}">{{ status_labels[j.status] }}</span>

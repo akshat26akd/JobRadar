@@ -1,9 +1,10 @@
 {# Needs: job, people, kit, company_url, looked_up, search_links, back #}
+{% import "shared/logos.html" as logos %}
 {% for p in people %}
 <div class="contact">
   <div class="grow"><b>{{ p.name or p.email }}</b> <span class="pill {{ 'new' if p.kind == 'hiring' else 'ready' if p.kind == 'recruiter' else '' }}">{{ p.label }}</span>
     {% if p.title %}<p class="muted small">{{ p.title }}{% if p.degree %} · {{ p.degree }}{% endif %}</p>{% endif %}</div>
-  {% if p.url %}<a class="button small-btn" href="{{ p.url }}" target="_blank" rel="noopener">Profile ↗</a>{% endif %}
+  {% if p.url %}<a class="button small-btn" href="{{ p.url }}" target="_blank" rel="noopener">{{ logos.mark("linkedin") }}Profile ↗</a>{% endif %}
   {% if p.message and p.url %}<button type="button" class="small-btn copy" data-copy-text="{{ p.message }}">{{ 'Copy referral message' if p.kind == 'employee' else 'Copy message' }}</button>{% endif %}
 </div>
 {% endfor %}
@@ -11,6 +12,6 @@
 <div class="contact-tools small">
   <form method="post" action="/jobs/{{ job.id }}/contacts" data-busy="Looking on LinkedIn…"><input type="hidden" name="next_url" value="{{ back }}">
     <button class="{{ 'link' if looked_up else 'small-btn' }}">{{ 'Look again' if looked_up else 'Find contacts' }}</button></form>
-  {% if company_url %}<a href="{{ company_url }}" target="_blank" rel="noopener">Check the company on LinkedIn ↗</a>{% endif %}
-  {% for name, url in search_links.items() %}<a href="{{ url }}" target="_blank" rel="noopener">{{ name }} ↗</a>{% endfor %}
+  {% if company_url %}<a href="{{ company_url }}" target="_blank" rel="noopener">{{ logos.mark("linkedin") }}Check the company on LinkedIn ↗</a>{% endif %}
+  {% for name, url in search_links.items() %}<a href="{{ url }}" target="_blank" rel="noopener">{{ logos.mark("google-search" if "google" in url.split("/")[2] else "linkedin") }}{{ name }} ↗</a>{% endfor %}
 </div>

@@ -46,6 +46,9 @@ the old `jobhunt.db` once; keep that, or installs that weren't updated yet lose 
 * Colourful look with a light and dark theme slider (`shared/theme.html`, 27 Dec 2026). Colours are defined once, as `light-dark()` variables at the top of
   `style.css`; the slider sets `data-theme` on the page. Icons are in `static/icons.svg`, drawings in `dashboard/hero_art.html` and
   `shared/empty_art.html`.
+* Real logos (27 Dec 2026, `app/web/logos.py`, macros in `shared/logos.html`). They are fetched from each site into `data/logos` and never
+  committed, because they are other companies' trademarks. Only addresses in that file are used, and each logo was checked by eye: do the
+  same before adding one, since a wrong logo is worse than a letter. Many sites refuse a request without an `Accept` header.
 * All settings stay visible on one page: no tabs or folded sections. Settings save by themselves: a form with `data-autosave` is sent by
   `app.js` with an `X-Autosave` header, and its route answers with `saved(...)` from `app/web/common.py`. Passwords are sent only when finished,
   and the API key, resume, password change and delete account keep their buttons.

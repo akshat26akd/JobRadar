@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "shared/logos.html" as logos %}
 {% block title %}Jobs{% endblock %}
 {% block content %}
 <div class="page-head"><h1 class="title"><span class="badge violet"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#jobs"/></svg></span>Jobs</h1>
@@ -20,9 +21,9 @@
   {% for j in jobs %}
   <li>
     <span class="score s{{ (j.score or 0) // 10 }}">{{ j.score if j.score is not none else '–' }}</span>
-    <span class="badge c{{ j.company | tint }}" aria-hidden="true">{{ (j.company or '?')[0] | upper }}</span>
+    {{ logos.company(j.company) }}
     <div class="grow"><a href="/jobs/{{ j.id }}"><b>{{ j.title }}</b></a>
-      <p class="muted small">{{ j.company }}{% if j.location %} · {{ j.location }}{% endif %} · {{ platforms[j.source].label if j.source in platforms else j.source }} · {{ (j.posted_at or j.found_at) | day }}</p></div>
+      <p class="muted small">{{ j.company }}{% if j.location %} · {{ j.location }}{% endif %} · {{ logos.site(j.source) }}{{ platforms[j.source].label if j.source in platforms else j.source }} · {{ (j.posted_at or j.found_at) | day }}</p></div>
     <span class="pill {{ j.status }}">{{ status_labels[j.status] }}</span>
     {% if j.status in ['ready', 'matched', 'low', 'skipped'] %}
     <form method="post" action="/jobs/{{ j.id }}/status">

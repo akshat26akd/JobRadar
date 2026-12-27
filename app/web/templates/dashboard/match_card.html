@@ -1,11 +1,12 @@
+{% import "shared/logos.html" as logos %}
 {% set back = '/dashboard?tab=' ~ tab ~ '#matches' %}
 <article class="match">
   <div class="match-head">
     <div class="ring s{{ (j.score or 0) // 10 }}" style="--v:{{ j.score or 0 }}" role="img" aria-label="Match score {{ j.score or 0 }} out of 100"><b>{{ j.score if j.score is not none else '–' }}</b></div>
     <div class="match-title">
       <h3><a href="/jobs/{{ j.id }}">{{ j.title }}</a></h3>
-      <p><span class="badge c{{ j.company | tint }}" aria-hidden="true">{{ (j.company or '?')[0] | upper }}</span>{{ j.company or 'Company not shown' }}{% if j.location %} · {{ j.location }}{% endif %}</p>
-      <p class="muted small">{{ platforms[j.source].label }}{% if j.posted_at %} · posted {{ j.posted_at | day }}{% endif %}{% if j.salary %} · {{ j.salary }}{% endif %}</p>
+      <p>{{ logos.company(j.company) }}{{ j.company or 'Company not shown' }}{% if j.location %} · {{ j.location }}{% endif %}</p>
+      <p class="muted small">{{ logos.site(j.source) }}{{ platforms[j.source].label }}{% if j.posted_at %} · posted {{ j.posted_at | day }}{% endif %}{% if j.salary %} · {{ j.salary }}{% endif %}</p>
     </div>
     {% if j.is_new %}
     <span class="pill new">New</span>
@@ -15,7 +16,7 @@
   </div>
   {% if j.score_reason %}<p class="why">{{ j.score_reason }}</p>{% endif %}
   {% if j.missing %}<p class="small gaps"><span class="muted">Missing from your profile:</span> {% for m in j.missing %}<span class="chip warn">{{ m }}</span>{% endfor %}</p>{% endif %}
-  {% if j.also_on %}<p class="small"><span class="muted">Same job on:</span> {% for o in j.also_on %}<a class="chip" href="{{ o.url }}" target="_blank" rel="noopener">{{ o.label }} ↗</a>{% endfor %}</p>{% endif %}
+  {% if j.also_on %}<p class="small"><span class="muted">Same job on:</span> {% for o in j.also_on %}<a class="chip" href="{{ o.url }}" target="_blank" rel="noopener">{{ logos.site(o.key) }}{{ o.label }} ↗</a>{% endfor %}</p>{% endif %}
 
   <details class="kit">
     <summary>Who to contact{% if j.people %}: {{ j.people[0].name or j.people[0].email }} <span class="muted small">({{ j.people[0].label }}{% if j.people | length > 1 %}, {{ j.people | length - 1 }} more{% endif %})</span>{% endif %}</summary>
@@ -23,7 +24,7 @@
   </details>
   {% if j.kit and j.kit.connection_note %}
   <details class="kit">
-    <summary>LinkedIn invitation and message{% if j.kit.messages_by == 'template' %} <span class="muted small">(basic template)</span>{% endif %}</summary>
+    <summary>{{ logos.mark("linkedin") }}LinkedIn invitation and message{% if j.kit.messages_by == 'template' %} <span class="muted small">(basic template)</span>{% endif %}</summary>
     <div class="kit-part"><h4>LinkedIn invitation <span class="muted small">{{ j.kit.connection_note | length }} characters</span></h4><button type="button" class="small-btn copy" data-copy="#invite-{{ j.id }}">Copy</button></div>
     <pre id="invite-{{ j.id }}" class="text">{{ j.kit.connection_note }}</pre>
     <div class="kit-part"><h4>LinkedIn message</h4><button type="button" class="small-btn copy" data-copy="#note-{{ j.id }}">Copy</button></div>
@@ -36,7 +37,7 @@
     <div class="kit-part"><h4>Cover letter</h4><button type="button" class="small-btn copy" data-copy="#cover-{{ j.id }}">Copy</button></div>
     <pre id="cover-{{ j.id }}" class="text">{{ j.kit.cover_letter }}</pre>
     <div class="kit-part"><h4>Email</h4><button type="button" class="small-btn copy" data-copy="#email-{{ j.id }}">Copy</button>
-      <a class="button small-btn" href="{{ j.kit | gmail_draft }}" target="_blank" rel="noopener">Open in Gmail ↗</a></div>
+      <a class="button small-btn" href="{{ j.kit | gmail_draft }}" target="_blank" rel="noopener">{{ logos.mark("gmail") }}Open in Gmail ↗</a></div>
     {% with kit = j.kit, company = j.company %}{% include "jobs/email_to.html" %}{% endwith %}
     <p class="small"><b>Subject:</b> {{ j.kit.email_subject }}</p>
     <pre id="email-{{ j.id }}" class="text">{{ j.kit.email_body }}</pre>

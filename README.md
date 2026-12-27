@@ -31,6 +31,9 @@ The AI is **Google Gemini**, used with your own free API key. A Google AI Pro su
 
 The slider at the top switches between the light and dark theme.
 
+Portals and well-known companies show their real logos. JobRadar gets each logo once from the company's own site, which takes about a
+minute the first time you open Settings, and keeps it in `data/logos`. Other companies show a coloured letter. Logos belong to their owners.
+
 | Where | What you can change |
 |---|---|
 | Settings → Gemini AI | Gemini key, models, minimum score, LinkedIn messages on or off, daily request limit |
@@ -155,6 +158,7 @@ Choose one model to score jobs and one to write messages and letters in **Settin
 
 * The app is only reachable from this computer. Your data is in the `data` folder; never share it or upload it.
 * Your Gemini key and Gmail app password are encrypted by Windows.
+* To get logos, JobRadar visits the start pages of the portals and companies shown on the page. It sends nothing about you.
 * Your name, email, phone number and links are removed before anything goes to Gemini, and contacts' names are never sent. Your
   work history, skills, education and location **are** sent. On the free plan Google may use them to improve its products, people
   may review them, and Google asks you not to submit personal information.

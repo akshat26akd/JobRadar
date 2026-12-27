@@ -1,0 +1,5 @@
+{# app.js shows each picture as soon as app/web/logos.py has it. Until then, and for unknown names, the letter stays. #}
+{% macro picture(key) %}{% if key %}<img data-logo="{{ key }}" alt="" hidden>{% endif %}{% endmacro %}
+{% macro company(name) %}<span class="badge c{{ name | tint }}" aria-hidden="true">{{ (name or '?')[0] | upper }}{{ picture(name | logo_key) }}</span>{% endmacro %}
+{% macro mark(key) %}<img class="mark" data-logo="{{ key }}" alt="" hidden>{% endmacro %}
+{% macro site(key) %}{% if key == 'companies' %}<svg class="i mark" aria-hidden="true"><use href="/static/icons.svg#globe"/></svg>{% elif key != 'all' %}{{ mark(key) }}{% endif %}{% endmacro %}

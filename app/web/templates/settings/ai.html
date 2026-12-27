@@ -1,6 +1,7 @@
 {# Needs: ai, prefs, models, base, best, used, has_key, calls_today, budget, ratings_checked #}
+{% import "shared/logos.html" as logos %}
 <section class="card pane" id="ai">
-  <h2 class="title"><span class="badge violet"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#spark"/></svg></span>Gemini AI</h2>
+  <h2 class="title"><span class="badge violet"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#spark"/></svg>{{ logos.picture("gemini") }}</span>Gemini AI</h2>
   <p class="muted">Google Gemini reads your resume, scores jobs and writes your messages and letters. The free plan is enough.</p>
   {% if ai.connected %}
   <div class="flash success">✔ Connected</div>

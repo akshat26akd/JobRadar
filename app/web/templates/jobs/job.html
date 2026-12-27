@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "shared/logos.html" as logos %}
 {% block title %}{{ job.title }}{% endblock %}
 {% block content %}
 <p><a href="/dashboard#matches">← Back to matches</a></p>
@@ -7,14 +8,14 @@
     <div class="ring s{{ (job.score or 0) // 10 }}" style="--v:{{ job.score or 0 }}" role="img" aria-label="Match score {{ job.score or 0 }} out of 100"><b>{{ job.score if job.score is not none else '–' }}</b></div>
     <div class="match-title">
       <h1>{{ job.title }}</h1>
-      <p><span class="badge c{{ job.company | tint }}" aria-hidden="true">{{ (job.company or '?')[0] | upper }}</span>{{ job.company }}{% if job.location %} · {{ job.location }}{% endif %}</p>
-      <p class="muted small">{{ platforms[job.source].label if job.source in platforms else job.source }}{% if job.posted_at %} · posted {{ job.posted_at | day }}{% endif %}{% if job.salary %} · {{ job.salary }}{% endif %}</p>
+      <p>{{ logos.company(job.company) }}{{ job.company }}{% if job.location %} · {{ job.location }}{% endif %}</p>
+      <p class="muted small">{{ logos.site(job.source) }}{{ platforms[job.source].label if job.source in platforms else job.source }}{% if job.posted_at %} · posted {{ job.posted_at | day }}{% endif %}{% if job.salary %} · {{ job.salary }}{% endif %}</p>
     </div>
     <span class="pill {{ job.status }}">{{ status_labels[job.status] }}</span>
   </div>
   {% if job.score_reason %}<p class="why">{{ job.score_reason }}</p>{% endif %}
   {% if missing %}<p class="small gaps"><span class="muted">Missing from your profile:</span> {% for m in missing %}<span class="chip warn">{{ m }}</span>{% endfor %}</p>{% endif %}
-  {% if also_on %}<p class="small"><span class="muted">Same job on:</span> {% for o in also_on %}<a class="chip" href="{{ o.url }}" target="_blank" rel="noopener">{{ o.label }} ↗</a>{% endfor %}</p>{% endif %}
+  {% if also_on %}<p class="small"><span class="muted">Same job on:</span> {% for o in also_on %}<a class="chip" href="{{ o.url }}" target="_blank" rel="noopener">{{ logos.site(o.key) }}{{ o.label }} ↗</a>{% endfor %}</p>{% endif %}
   <div class="actions-row">
     {% if job.apply_url or job.url %}<a class="button primary" href="{{ job.apply_url or job.url }}" target="_blank" rel="noopener">Apply ↗</a>{% endif %}
     {% if job.status not in ['applied', 'interview', 'offer', 'rejected'] %}
@@ -39,7 +40,7 @@
 {% macro written_by(by, model) %}<p class="muted small">{{ 'Written by ' ~ (model or 'Gemini') ~ '. Read it before you send it.' if by == 'gemini' else 'Basic template. Connect Gemini for a tailored version.' }}</p>{% endmacro %}
 {% if kit and (kit.connection_note or kit.linkedin_message) %}
 <div class="card">
-  <h2>LinkedIn messages</h2>
+  <h2>{{ logos.mark("linkedin") }}LinkedIn messages</h2>
   {% if kit.connection_note %}
   <h3>Invitation <button type="button" class="small-btn copy" data-copy="#invite">Copy</button></h3>
   <pre id="invite" class="text">{{ kit.connection_note }}</pre>
@@ -63,7 +64,7 @@
     {% endif %}
   </div>
   <div class="card">
-    <h2>Email <a class="button small-btn" href="{{ kit | gmail_draft }}" target="_blank" rel="noopener">Open in Gmail ↗</a> <button type="button" class="small-btn copy" data-copy="#remail">Copy</button></h2>
+    <h2>Email <a class="button small-btn" href="{{ kit | gmail_draft }}" target="_blank" rel="noopener">{{ logos.mark("gmail") }}Open in Gmail ↗</a> <button type="button" class="small-btn copy" data-copy="#remail">Copy</button></h2>
     {% with company = job.company %}{% include "jobs/email_to.html" %}{% endwith %}
     <pre id="remail" class="text"><b>Subject:</b> {{ kit.email_subject }}
 

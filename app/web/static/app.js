@@ -145,6 +145,28 @@ if (saveForms.length) {
   window.addEventListener("pagehide", () => savers.forEach((saver) => saver.leave()));
 }
 
+// Real logos. The app fetches each one once; until it is ready the coloured letter stays.
+const logos = [...document.querySelectorAll("img[data-logo]")];
+if (logos.length) {
+  let left = 25;
+  const look = async () => {
+    const waiting = logos.filter((img) => !img.src);
+    if (!waiting.length) return;
+    try {
+      const keys = [...new Set(waiting.map((img) => img.dataset.logo))];
+      const res = await fetch("/api/logos?keys=" + encodeURIComponent(keys.join(",")), { credentials: "same-origin" });
+      if (!res.ok || res.redirected) return;
+      const data = await res.json(), ready = new Set(data.ready);
+      waiting.filter((img) => ready.has(img.dataset.logo)).forEach((img) => {
+        img.addEventListener("load", () => (img.hidden = false));
+        img.src = "/logos/" + img.dataset.logo;
+      });
+      if (data.more && --left) setTimeout(look, 2000);
+    } catch (e) { /* the letters are fine */ }
+  };
+  look();
+}
+
 // A small celebration after an application, interview or offer.
 const party = document.querySelector(".flash.celebrate");
 if (party) {

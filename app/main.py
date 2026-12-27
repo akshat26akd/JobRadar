@@ -9,7 +9,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .core.config import APP_NAME, session_secret
 from .search import agent, browser
-from .web import account, dashboard, jobs, settings, setup
+from .web import account, dashboard, jobs, logos, settings, setup
 from .web.common import WEB_DIR, Redirect, render
 
 
@@ -56,5 +56,5 @@ async def ping():
     return JSONResponse({"app": APP_NAME})
 
 
-for pages in (account, setup, dashboard, jobs, settings):
+for pages in (account, setup, dashboard, jobs, settings, logos):
     app.include_router(pages.router)

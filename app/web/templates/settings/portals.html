@@ -1,3 +1,4 @@
+{% import "shared/logos.html" as logos %}
 {% if connecting %}
 <div class="flash info" id="connecting">
   <b>Log in to {{ connecting | join(', ') }} in the browser window that just opened.</b> Google sign-in works too. The window
@@ -10,7 +11,7 @@
   {% for key, p in platforms.items() %}
   {% set st = portal_status.get(key, {}) %}
   <li class="portal">
-    <span class="badge c{{ loop.index0 }}" aria-hidden="true">{% if p.login_url %}{{ p.label[0] }}{% else %}<svg class="i" aria-hidden="true"><use href="/static/icons.svg#globe"/></svg>{% endif %}</span>
+    <span class="badge c{{ loop.index0 }}" aria-hidden="true">{% if p.login_url %}{{ p.label[0] }}{{ logos.picture(key) }}{% else %}<svg class="i" aria-hidden="true"><use href="/static/icons.svg#globe"/></svg>{% endif %}</span>
     <div class="portal-name"><b>{{ p.label }}</b>
       {% if not p.login_url %}<span class="muted small">No login needed</span>{% elif st.connected %}<span class="ok small">✔ Connected</span>{% else %}<span class="muted small">Not connected</span>{% endif %}</div>
     {% if portal_toggles %}
