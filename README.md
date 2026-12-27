@@ -1,0 +1,149 @@
+# JobRadar
+
+A personal job-hunting app that runs **on your own Windows computer**. Press **Run once** and it searches your job portals for
+jobs in India, scores them against your resume, writes your letters and messages, and finds people to contact. Then it stops.
+You do the applying.
+
+The AI is **Google Gemini**, used with your own free API key. A Google AI Pro subscription isn't needed and doesn't raise the limits.
+
+## Quick start
+
+1. Install [Python 3.11 or newer](https://www.python.org/downloads/) and tick **Add Python to PATH**.
+2. Double-click **`start.bat`**. The first start installs what it needs, then opens <http://127.0.0.1:8765>.
+3. **Register** with your name, email and password. They stay on this computer.
+4. **Connect Gemini**: create a key in [Google AI Studio](https://aistudio.google.com/api-keys) with a new project, leave billing
+   off, and paste the key into the app.
+5. **Upload your resume** (PDF, DOCX or TXT), check your profile, and set your job titles, cities and work mode.
+6. On the dashboard, click **Connect** next to each portal and log in. The window closes by itself.
+7. In **Settings → Job portals**, tick the portals to search, read and tick the note about their rules, and save.
+8. Press **▶ Run once**.
+
+## Everyday use
+
+1. Start `start.bat` and press **Run once**. There is no timer; it searches only when you press it.
+2. Look through **Your best matches**. **All** shows the 30 best open jobs from every portal, and each portal has its own tab.
+   Jobs are marked **New** or **Already listed**.
+3. Open **Who to contact** and the letters, and read them before you send anything. If the AI gets a letter wrong, that job gets a
+   basic template instead.
+4. Press **Apply**, then **Mark as applied**.
+
+| Where | What you can change |
+|---|---|
+| **AI** page | Gemini key, models, minimum score, letters per run, daily request limit |
+| Settings → Job preferences | Job titles, cities, work mode, salary, notice period, filters |
+| Settings → Job portals | Portals to search, jobs to read per portal (15), contacts to look up per run (5) |
+| Settings → Resume and profile | Resume, skills, achievements |
+| Settings → Gmail updates | Moves applications to Interview, Offer or Rejected based on your email (optional) |
+| Settings → Account | Name (signs your letters), photo, password, delete account |
+
+| Problem | What to do |
+|---|---|
+| **Run once** opens Settings | No portal is ticked, or the note about their rules isn't. Tick, save and run again |
+| A portal is no longer connected | Click **Connect** and log in again |
+| A portal finds 0 jobs | Open the **Run log** on the dashboard. The site may want a login or captcha, or may have changed its pages, which needs a fix in `app/sources/portals.py` |
+| "AI scoring paused" in the run log | A limit was reached or Gemini is unavailable. Run again later; the waiting jobs are kept |
+| "LinkedIn is limiting requests" | Wait a day before looking up more contacts |
+
+**Updating:** close JobRadar, replace the `app` folder and keep `data`.
+
+**Moving to another computer:** copy the folder without `.venv`. If you bring `data`, enter your Gemini key and Gmail app password
+again and reconnect the portals, because Windows encrypts them for one computer only.
+
+**Saving the code on GitHub:** use a **private** repository. Before each commit, run `git status` and make sure `data/` isn't listed.
+
+## What happens in each run
+
+| Step | Details | AI requests |
+|---|---|---|
+| Search | Your first job title in up to 5 cities, up to 4 other titles across India, and remote jobs | none |
+| Filter | Job title, city, work mode, posting age, experience, and the words and companies you skip | none |
+| Read | Everything found is compared, and the best 15 per portal are opened and read. Up to 10 more replace ones that don't fit | none |
+| Duplicates | The same job on several portals is shown once, with links to the others | none |
+| Score | New jobs get 0-100 with a reason and missing skills, 12 per request | up to 7 with all 5 portals |
+| Letters | For the best 15 matches: cover letter, email, LinkedIn invitation, recruiter and referral messages, screening answers, resume tips and interview prep, 5 jobs per request | up to 3 |
+| Contacts | People to contact for the best 5 matches not looked up before | none |
+| Gmail (optional) | Reads recent emails and updates your applications | none |
+
+A scored job isn't scored again unless its full description is read for the first time later.
+
+## Job portals
+
+| Portal | Without login | With login |
+|---|---|---|
+| LinkedIn | Search and full descriptions | Also contacts |
+| Naukri | Search and full descriptions | Same |
+| Indeed India | Search and short summary | Full descriptions |
+| Instahyre | Search and full descriptions | Same |
+| Wellfound | Search and full descriptions | Same |
+
+* **Connect** opens Chrome, Edge or Brave with a separate profile, so logging in to your normal browser doesn't count. JobRadar
+  only checks which login cookies exist and never sees your password.
+* Searching happens in a hidden window with pauses between pages. It is **read-only**: it never applies, messages or edits anything.
+* **These sites don't allow automated searching and could limit or block your account.** Keep to about one run a day. If a portal
+  shows a captcha or warning, leave it off for a few days.
+
+## Who to contact
+
+Up to 3 people per job, best first:
+
+1. **Hiring team**: an email address in the job post or, for LinkedIn jobs, the person who posted it. Many posts name nobody.
+2. **Recruiter or HR** at the company.
+3. **Works there**: someone in the same field if possible, with a message asking for a referral.
+
+* **Find contacts** does this for any other job. Each lookup opens up to 3 LinkedIn pages, and JobRadar stops at 15 lookups a day
+  to protect your account.
+* The company name must match exactly, otherwise nobody is suggested. Use **Check the company on LinkedIn** to be sure.
+* If the job post gives an email address, it is shown next to the email and filled in when you open Gmail. Most posts don't give one,
+  and JobRadar never guesses an address.
+* Messages greet the contact by name. The invitation fits the 200 characters LinkedIn allows on free accounts.
+
+## AI models and limits
+
+Choose one model to score jobs and one to write letters on the **AI** page.
+
+| Model | Intelligence rating | Office work rating | Starts answering in | Free requests a day |
+|---|---|---|---|---|
+| Gemini 3.5 Flash Lite (default for scoring) | not rated | 1000 | about 4 s | 500 |
+| Gemini Helium (default for letters) | 55 | not rated | about 26 s | 20 |
+| Gemini 4 Hydrogen | 50 | not rated | about 38 s | 20 |
+| Gemini 3.8 Flash | not rated | 1453 | about 16 s | 20 |
+
+* **Ratings** are from Artificial Analysis, checked on 23 Dec 2026. The two use different scales, so don't compare one with the
+  other. Neither measures cover letters.
+* **Free limits** were read on 22 Dec 2026 and reset at about 1:30 PM in India (12:30 PM in summer). Google can change them. Check
+  yours on the [rate limit page](https://aistudio.google.com/rate-limit); if they differ, update `app/models.py`.
+* If a model is used up or busy, Flash Lite takes over. If that is unavailable too, the rest waits for the next run.
+* Stay with one scoring model: each one marks differently, so changing it can change which jobs pass your minimum score.
+* Without a Gemini key, jobs are scored by keywords and letters are basic templates.
+
+## Privacy and security
+
+* The app is only reachable from this computer. Your data is in the `data` folder; never share it or upload it.
+* Your Gemini key and Gmail app password are encrypted by Windows.
+* Your name, email, phone number and links are removed before anything goes to Gemini, and contacts' names are never sent. Your
+  work history, skills, education and location **are** sent. On the free plan Google may use them to improve its products, people
+  may review them, and Google asks you not to submit personal information.
+
+## Project layout
+
+```
+start.bat            starts the app (installs what it needs the first time)
+run.py               starts the local server and opens the browser
+app/main.py          web pages and forms
+app/agent.py         one run, from search to contacts
+app/sources/         portals.py: the five job portal searches
+app/browser.py       default browser, portal logins, hidden searching
+app/matching.py      filters, keyword score, AI scoring
+app/writer.py        letters and messages
+app/contacts.py      people to contact on LinkedIn
+app/models.py        AI models, limits and ratings
+app/llm.py           Gemini connection, retries and limits
+app/privacy.py       removes personal details before text goes to the AI
+app/mailsync.py      Gmail updates
+app/profile.py       resume to profile
+app/prefs.py         default settings
+data/                your database, resume and portal logins (never uploaded)
+AGENTS.md            notes for AI assistants
+```
+
+`JHA_PORT`, `JHA_DATA_DIR` and `JHA_GEMINI_MODEL` change the port, data folder and base model.

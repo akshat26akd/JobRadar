@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<div class="settings">
+<nav class="side" id="settings-nav" aria-label="Settings sections">
+  <a href="#preferences">Job preferences</a><a href="#portals">Job portals</a><a href="#profile">Resume and profile</a>
+  <a href="#integrations">Gmail updates</a><a href="#account">Account</a>
+</nav>
+<div>
+<section class="card pane" id="preferences">
+  <h2>Job preferences</h2>
+  <form method="post" action="/settings/preferences" class="stack">
+    {% include "_prefs_form.html" %}
+    <div class="row-end"><button class="primary">Save preferences</button></div>
+  </form>
+  <form method="post" action="/settings/rescore" class="footnote" data-confirm="Check all jobs you haven't applied to again on the next run?">
+    <span class="muted small">Changed a lot? Jobs already found keep their old score until you check them again.</span>
+    <button class="small-btn">Check old jobs again</button>
+  </form>
+</section>
+
+<section class="card pane" id="portals">
+  <h2>Job portals</h2>
+  <p class="muted">You log in on the portal's real page in your own browser, so {{ app_name }} never sees your password. It only
+    reads job listings in India and, on LinkedIn, who works at the company. It never applies, messages or changes your account.</p>
+  {% set portals_back = '/settings#portals' %}{% set portal_toggles = true %}{% include "_portals.html" %}
+  <form method="post" action="/settings/portals" class="stack" id="portal-form">
+    {% if not (prefs.portals and prefs.portal_risk_ack) %}
+    <div class="flash error"><b>Searching is off.</b> {% if not prefs.portals %}Tick <b>Search this portal</b> for at least one portal above. {% endif %}{% if not prefs.portal_risk_ack %}Read and tick the box below. {% endif %}Then press <b>Save portal settings</b>.</div>
+    {% endif %}
+    <label class="inline ack"><input type="checkbox" name="portal_risk_ack" {{ 'checked' if prefs.portal_risk_ack }}>
+      <span>I understand these sites don't allow automated searching, and that they could limit or block my account. I'm using it
+        with my own accounts at my own risk.</span></label>
+    <details class="more"><summary>How much to search</summary>
+      <div class="stack">
+        <label>Best jobs to read per portal <small>All results are compared first. Only the most promising are opened, scored and shown.</small>
+          <input type="number" name="portal_top_jobs" min="1" max="25" value="{{ prefs.portal_top_jobs }}"></label>
+        <label>Jobs to find contacts for in each run <small>Looks on LinkedIn for the hiring team, a recruiter or someone to refer you. Each job opens up to 3 LinkedIn pages, so keep it low. 0 turns it off.</small>
+          <input type="number" name="contacts_per_run" min="0" max="10" value="{{ prefs.contacts_per_run }}"></label>
+        <label class="inline"><input type="checkbox" name="portal_show_browser" {{ 'checked' if prefs.portal_show_browser }}> Show the browser window while searching</label>
+        <p class="muted small">Up to 5 job titles and 5 cities are searched. A lower number is quicker and gentler on your accounts. Indeed only shows full job descriptions when connected.</p>
+      </div>
+    </details>
+    <div class="row-end"><button class="primary">Save portal settings</button></div>
+  </form>
+</section>
+
+<section class="card pane" id="profile">
+  <h2>Resume</h2>
+  <p>Current file: <b>{{ resume_filename or 'none' }}</b></p>
+  <form method="post" action="/settings/resume" enctype="multipart/form-data" class="stack" data-busy="Reading your resume…" data-confirm="Replace your resume? Your profile below is filled in again from the new file.">
+    <label class="drop"><b>Choose a new resume or drop it here</b><span class="muted small">PDF, DOCX or TXT, up to 5 MB</span>
+      <input type="file" name="resume" accept=".pdf,.docx,.txt" required></label>
+    <div class="row-end"><button>Replace resume</button></div>
+  </form>
+  <hr>
+  <h2>Profile</h2>
+  <form method="post" action="/settings/profile" class="stack">
+    {% include "_profile_form.html" %}
+    <div class="row-end"><button class="primary">Save profile</button></div>
+  </form>
+</section>
+
+<section class="card pane" id="integrations">
+  <h2>Gmail updates</h2>
+  <p class="muted">Finds replies about jobs you've applied to and moves them to Interview, Offer or Rejected. It only reads recent
+    emails and can't send or delete anything.</p>
+  <form method="post" action="/settings/integrations" class="stack">
+    <label class="inline"><input type="checkbox" name="gmail_enabled" {{ 'checked' if prefs.gmail_enabled }}> Check Gmail on every run</label>
+    <div class="grid2">
+      <label>Gmail address <small>The account you apply with.</small><input type="email" name="gmail_address" value="{{ prefs.gmail_address }}"></label>
+      <label>App password <small>{{ 'Saved. Leave empty to keep it.' if has_gmail else 'Not your normal password.' }}</small>
+        <input type="password" name="gmail_app_password" autocomplete="new-password"></label>
+    </div>
+    <p class="muted small">Create an <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">app password ↗</a>
+      in your Google account (2-step verification must be on). It is stored encrypted on this computer.</p>
+    {% if has_gmail %}<label class="inline"><input type="checkbox" name="clear_gmail_app_password"> Remove the saved app password</label>{% endif %}
+    <div class="row-end"><button class="primary">Save</button></div>
+  </form>
+</section>
+
+<section class="card pane" id="account">
+  <h2>Your account</h2>
+  <form method="post" action="/settings/account" enctype="multipart/form-data" class="stack">
+    <div class="photo-row">
+      {% with size = 'big' %}{% include "_avatar.html" %}{% endwith %}
+      <label class="grow">Profile photo <small>JPG, PNG or WebP, up to 5 MB. It stays on this computer and is only shown in {{ app_name }}.</small>
+        <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+    </div>
+    {% if user.photo %}<label class="inline"><input type="checkbox" name="remove_photo"> Remove my photo</label>{% endif %}
+    <label>Name <small>Your letters, emails and messages are signed with this name.</small>
+      <input name="name" value="{{ user.name }}" maxlength="100" autocomplete="name" required></label>
+    <div class="row-end"><button class="primary">Save account</button></div>
+  </form>
+  <hr>
+  <h2>Change password</h2>
+  <form method="post" action="/settings/password" class="stack">
+    <div class="grid2">
+      <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
+      <label>New password <input type="password" name="new" minlength="8" autocomplete="new-password" required></label>
+    </div>
+    <div class="row-end"><button>Change password</button></div>
+  </form>
+  <hr>
+  <h2>Delete account</h2>
+  <p class="muted">Deletes your profile, resume, portal logins and all jobs from this computer. This can't be undone.</p>
+  <form method="post" action="/settings/delete-account" class="inline-form">
+    <input name="confirm" placeholder="Type DELETE" aria-label="Type DELETE to confirm" autocomplete="off">
+    <button class="danger">Delete everything</button>
+  </form>
+</section>
+</div>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Run log{% endblock %}
+{% block content %}
+<div class="narrow">
+<p><a href="/dashboard">← Back to dashboard</a></p>
+<div class="card">
+  <h1>Run log</h1>
+  <p class="muted">What {{ app_name }} did, newest first. Look here if a portal finds nothing or letters are missing.</p>
+  <ul class="log">
+    {% for e in events %}<li class="{{ e.level }}"><time>{{ e.ts | clock }}</time>{{ e.message }}</li>{% else %}<li class="muted">Nothing yet.</li>{% endfor %}
+  </ul>
+</div>
+</div>
+{% endblock %}

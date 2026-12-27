@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Applications{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Applications</h1>
+  {% if gmail %}<form method="post" action="/mail/sync" data-busy="Checking Gmail…"><button>Check Gmail now</button></form>
+  {% else %}<a class="button" href="/settings#integrations">Update from Gmail automatically</a>{% endif %}
+</div>
+{% if rows %}
+<ul class="list">
+  {% for j in rows %}
+  <li>
+    <div class="grow"><a href="/jobs/{{ j.id }}"><b>{{ j.title }}</b></a>
+      <p class="muted small">{{ j.company }}{% if j.location %} · {{ j.location }}{% endif %} · applied {{ (j.applied_at or j.updated_at) | day }}</p></div>
+    <span class="pill {{ j.status }}">{{ status_labels[j.status] }}</span>
+    <form method="post" action="/jobs/{{ j.id }}/status">
+      <input type="hidden" name="next_url" value="/applications">
+      <select name="status" class="auto-submit" aria-label="Change status of {{ j.title }}">
+        {% for s in manual_statuses %}<option value="{{ s }}" {{ 'selected' if j.status == s }}>{{ status_labels[s] }}</option>{% endfor %}
+      </select>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="card empty"><img src="/static/logo.svg" alt="" width="56" height="56"><h3>No applications yet</h3>
+  <p class="muted">Apply to a job, then click <b>Mark as applied</b> on it. You can track it here.</p>
+  <a class="button primary" href="/dashboard">See your matches</a></div>
+{% endif %}
+{% if emails %}
+<div class="card">
+  <h2>Emails about your applications</h2>
+  <ul class="list plain">
+    {% for e in emails %}
+    <li><div class="grow"><b>{{ e.subject }}</b><p class="muted small">{{ e.ts | day }}{% if e.job_id %} · <a href="/jobs/{{ e.job_id }}">{{ e.company }}</a>{% endif %}</p></div>
+      {% if e.classification %}<span class="pill {{ e.classification }}">{{ e.classification | capitalize }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,5 @@
+{# Needs: kit, company #}
+<p class="small email-to"><b>To:</b>
+  {% if kit.email_to %}{{ kit.email_to }} <button type="button" class="small-btn copy" data-copy-text="{{ kit.email_to }}">Copy address</button>
+  {% else %}<span class="muted">This job post gives no email address.</span>
+  {% if company %}<a href="https://www.google.com/search?q={{ ('"' ~ company ~ '" HR recruiter email') | urlencode }}" target="_blank" rel="noopener">Search for one ↗</a>{% endif %}{% endif %}</p>

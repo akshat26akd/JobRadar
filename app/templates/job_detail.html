@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ job.title }}{% endblock %}
+{% block content %}
+<p><a href="/dashboard#matches">← Back to matches</a></p>
+<div class="card">
+  <div class="match-head">
+    <div class="ring s{{ (job.score or 0) // 10 }}" style="--v:{{ job.score or 0 }}" role="img" aria-label="Match score {{ job.score or 0 }} out of 100"><b>{{ job.score if job.score is not none else '–' }}</b></div>
+    <div class="match-title">
+      <h1>{{ job.title }}</h1>
+      <p>{{ job.company }}{% if job.location %} · {{ job.location }}{% endif %}</p>
+      <p class="muted small">{{ platforms[job.source].label if job.source in platforms else job.source }}{% if job.posted_at %} · posted {{ job.posted_at | day }}{% endif %}{% if job.salary %} · {{ job.salary }}{% endif %}</p>
+    </div>
+    <span class="pill {{ job.status }}">{{ status_labels[job.status] }}</span>
+  </div>
+  {% if job.score_reason %}<p class="why">{{ job.score_reason }}</p>{% endif %}
+  {% if missing %}<p class="small gaps"><span class="muted">Missing from your profile:</span> {% for m in missing %}<span class="chip warn">{{ m }}</span>{% endfor %}</p>{% endif %}
+  {% if also_on %}<p class="small"><span class="muted">Same job on:</span> {% for o in also_on %}<a class="chip" href="{{ o.url }}" target="_blank" rel="noopener">{{ o.label }} ↗</a>{% endfor %}</p>{% endif %}
+  <div class="actions-row">
+    {% if job.apply_url or job.url %}<a class="button primary" href="{{ job.apply_url or job.url }}" target="_blank" rel="noopener">Apply ↗</a>{% endif %}
+    {% if job.status not in ['applied', 'interview', 'offer', 'rejected'] %}
+    <form method="post" action="/jobs/{{ job.id }}/status"><input type="hidden" name="status" value="applied"><button class="success">✔ Mark as applied</button></form>
+    {% endif %}
+    <form method="post" action="/jobs/{{ job.id }}/kit" data-busy="Writing…"><button>{{ 'Rewrite letter and email' if kit else 'Write letter and email' }}</button></form>
+    <form method="post" action="/jobs/{{ job.id }}/status" class="push">
+      <select name="status" class="auto-submit" aria-label="Change status">
+        {% if job.status not in manual_statuses %}<option value="" selected disabled>{{ status_labels[job.status] }}</option>{% endif %}
+        {% for s in manual_statuses %}<option value="{{ s }}" {{ 'selected' if job.status == s }}>{{ status_labels[s] }}</option>{% endfor %}
+      </select>
+    </form>
+  </div>
+</div>
+
+<div class="card" id="contacts">
+  <h2>Who to contact</h2>
+  {% with back = '/jobs/' ~ job.id ~ '#contacts' %}{% include "_contacts.html" %}{% endwith %}
+</div>
+
+{% if kit %}
+<div class="grid2">
+  <div class="card">
+    <h2>Cover letter <button type="button" class="small-btn copy" data-copy="#cover">Copy</button></h2>
+    <pre id="cover" class="text">{{ kit.cover_letter }}</pre>
+    {% if kit.screening_answers %}
+    <h3>Screening answers</h3>
+    {% for q, a in kit.screening_answers.items() if a %}
+    <div class="qa"><b>{{ q }}</b><p>{{ a }}</p></div>
+    {% else %}<p class="muted small">None yet. Add your salary and notice period in Settings, then rewrite.</p>{% endfor %}
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>Messages</h2>
+    {% if kit.connection_note %}
+    <h3>LinkedIn invitation <button type="button" class="small-btn copy" data-copy="#invite">Copy</button></h3>
+    <pre id="invite" class="text">{{ kit.connection_note }}</pre>
+    <p class="muted small">{{ kit.connection_note | length }} characters. Send it with Connect, then use the message below once they accept.</p>
+    {% endif %}
+    <h3>LinkedIn message <button type="button" class="small-btn copy" data-copy="#rmsg">Copy</button></h3>
+    <pre id="rmsg" class="text">{{ kit.recruiter_message }}</pre>
+    <h3>Email <a class="button small-btn" href="{{ kit | gmail_draft }}" target="_blank" rel="noopener">Open in Gmail ↗</a> <button type="button" class="small-btn copy" data-copy="#remail">Copy</button></h3>
+    {% with company = job.company %}{% include "_email_to.html" %}{% endwith %}
+    <pre id="remail" class="text"><b>Subject:</b> {{ kit.email_subject }}
+
+{{ kit.email_body }}</pre>
+    {% if kit.why_fit %}<h3>Why you fit</h3><ul>{% for x in kit.why_fit %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    {% if kit.resume_tips %}<h3>Tailor your resume</h3><ul>{% for x in kit.resume_tips %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    {% if kit.interview_prep %}<h3>Interview prep</h3><ul>{% for x in kit.interview_prep %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    <p class="muted small">{{ 'Written by ' ~ (kit.model or 'Gemini') ~ '. Read it before you send it.' if kit.generated_by == 'gemini' else 'Basic template. Connect Gemini for a tailored version.' }}</p>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid2">
+  <div class="card">
+    <h2>Job description</h2>
+    <pre class="text desc">{{ job.description }}</pre>
+  </div>
+  <div class="card">
+    <h2>Notes</h2>
+    <form method="post" action="/jobs/{{ job.id }}/notes" class="stack">
+      <textarea name="notes" aria-label="Notes" rows="6" placeholder="Referral contact, interview dates, salary discussed…">{{ job.notes or '' }}</textarea>
+      <button>Save notes</button>
+    </form>
+    {% if emails %}
+    <h3>Emails</h3>
+    <ul>{% for e in emails %}<li><span class="pill {{ e.classification }}">{{ (e.classification or 'info') | capitalize }}</span> {{ e.ts | day }}: {{ e.subject }}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

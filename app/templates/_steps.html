@@ -1,0 +1,6 @@
+<ol class="steps" aria-label="Setup progress">
+  {% for name in ['Resume', 'Profile', 'Preferences'] %}
+  <li class="{{ 'active' if step == loop.index else ('done' if step > loop.index) }}" {% if step == loop.index %}aria-current="step"{% endif %}>
+    <span>{{ '✓' if step > loop.index else loop.index }}</span>{{ name }}</li>
+  {% endfor %}
+</ol>

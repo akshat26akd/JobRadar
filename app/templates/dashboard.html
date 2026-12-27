@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <div class="hero-text">
+    <h1>Hi {{ user.name.split(' ')[0] }}</h1>
+    <p id="agent-line" aria-live="polite">Loading…</p>
+    <p class="small"><a href="/run-log" id="run-log">Run log</a></p>
+    <ol class="progress" id="progress" hidden>
+      <li>Search</li><li>Score</li><li>Write</li><li>Finish</li>
+    </ol>
+  </div>
+  <div>
+    <form method="post" action="/agent/run-now" id="run-form"><button class="primary big">▶ Run once</button></form>
+    <form method="post" action="/agent/stop" id="stop-form" hidden data-confirm="Stop this run? Jobs from portals already searched are kept."><button class="big">■ Stop</button></form>
+  </div>
+</section>
+<div id="new-results" class="flash success" hidden>The run has finished. <a href="/dashboard">Show the latest results</a></div>
+
+{% if not setup_done %}
+<section class="card">
+  <h2>Get started</h2>
+  <ol class="checklist">
+    {% for s in steps %}
+    <li class="{{ 'done' if s.done }}"><span class="tick" aria-hidden="true">{{ '✓' if s.done else loop.index }}</span>
+      <div><b>{{ s.title }}</b>{% if s.done %}<span class="sr"> (done)</span>{% elif s.text %}<p class="muted small">{{ s.text }}</p>{% endif %}</div>
+      {% if not s.done and s.url %}<a class="button small-btn" href="{{ s.url }}">{{ s.action }}</a>{% endif %}</li>
+    {% endfor %}
+  </ol>
+</section>
+{% elif not ai.connected %}
+<div class="flash error">{{ ai.error or "Gemini isn't connected." }} Jobs are scored by keywords and letters are basic templates until you <a href="/ai">connect Gemini</a>.</div>
+{% endif %}
+
+<section class="stats" aria-label="Summary">
+  <a class="stat" href="/jobs?status=active"><b id="c-review">{{ counts.get('ready', 0) + counts.get('matched', 0) }}</b><span>To review</span></a>
+  <a class="stat" href="#matches"><b>{{ fresh }}</b><span>New in the latest run</span></a>
+  <a class="stat" href="/applications"><b id="c-applied">0</b><span>Applied</span></a>
+  <a class="stat" href="/applications"><b id="c-interview">0</b><span>Interviews and offers</span></a>
+</section>
+
+<div class="layout">
+  <section id="matches">
+    <h2>Your best matches</h2>
+    {% if tabs %}
+    <nav class="tabs" aria-label="Job portals">
+      {% for t in tabs %}
+      <a href="/dashboard?tab={{ t.key }}#matches" {% if t.key == tab %}class="on" aria-current="true"{% endif %}>{{ t.label }} <span class="count">{{ t.total }}</span>{% if t.fresh %}<span class="dot" title="{{ t.fresh }} new"></span><span class="sr"> {{ t.fresh }} new</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+    {% set st = portal_status.get(tab, {}) %}
+    {% if st.last_search_at %}<p class="muted small">Last searched {{ st.last_search_at | day }}: {{ st.last_result }}</p>{% endif %}
+    {% for j in jobs %}{% include "_match_card.html" %}{% else %}
+    <div class="card empty">
+      <img src="/static/logo.svg" alt="" width="56" height="56">
+      {% if not run_no %}<h3>No jobs yet</h3><p class="muted">Finish the steps above, then press <b>Run once</b>. Your best matches will appear here.</p>
+      {% else %}<h3>No open matches here</h3><p class="muted">Try another portal, add job titles or cities, or lower the minimum score.</p>
+      <a class="button" href="/settings#preferences">Change preferences</a> <a class="button" href="/ai#settings">Change minimum score</a>{% endif %}
+    </div>
+    {% endfor %}
+    {% if jobs %}<p class="center"><a href="/jobs">See all jobs →</a></p>{% endif %}
+  </section>
+
+  <aside>
+    <section class="card" id="portals">
+      <h2>Job portals</h2>
+      {% set portals_back = '/dashboard#portals' %}{% include "_portals.html" %}
+      <a class="small" href="/settings#portals">Choose which to search →</a>
+    </section>
+    {% if quick_links %}
+    <details class="card quick"><summary>Search the sites yourself</summary>
+      {% for q in quick_links %}
+      <p class="small"><b>{{ q.label }}</b><br>{% for name, url in q.links.items() %}<a class="chip" href="{{ url }}" target="_blank" rel="noopener">{{ name }} ↗</a>{% endfor %}</p>
+      {% endfor %}
+    </details>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script>startDashboardPolling();</script>{% endblock %}
