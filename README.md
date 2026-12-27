@@ -112,7 +112,7 @@ Stripe, JPMorganChase, Walmart, Razorpay, Meesho and Swiggy. **Settings → Job 
   in each run, so all are covered in about 7 runs.
 * **The list grows by itself.** After each run that includes the company sites, up to 20 employers are checked, starting with those behind
   your best matches on the portals. One is added if it has a public job page that can be read and either a suitable job or at least 3 jobs in India.
-  New ones are named in the run log and in Settings, where you can turn this off. Employers on other systems can't be added this way.
+  New ones are named in the run log and in Settings, where you can turn this off. At most 150 are added. Employers on other systems can't be added this way.
 * To leave a company out, add it to the companies to skip in **Settings → Job preferences**.
 * Not included: Meta and Goldman Sachs, whose sites forbid automated reading, and Uber, Atlassian, Booking.com, AMD, Flipkart, PhonePe and
   Spotify, whose listings couldn't be read when checked on 27 Dec 2026.

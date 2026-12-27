@@ -62,7 +62,7 @@ the old `jobhunt.db` once; keep that, or installs that weren't updated yet lose 
 ## Structure
 
 Folders by feature since 27 Dec 2026, at his request. `core` is used by everything and only reaches up for the model names in `ai`; `search/agent.py`
-is the one place that calls `outreach`. In `web`, each file has its own `router`, shared helpers are in `common.py`, and
+is the only file in `search` that calls `outreach`; the pages in `web` call it too. In `web`, each file has its own `router`, shared helpers are in `common.py`, and
 templates are in folders with the same names. Keep new code in the folder of its feature.
 
 ## How a run works
@@ -132,7 +132,7 @@ one search, `finder.py` new companies):
   filtered, so they aren't opened again.
 * Up to 30 of its jobs are scored per run instead of 15, because it stands for more than a hundred sites.
 * If the portal search or the company search crashes, the other one and the scoring go on (`agent.run_cycle`).
-* `finder.py` guesses an address from the company's name on Greenhouse, Lever, Ashby and SmartRecruiters only, and confirms that the page
+* `finder.py` adds at most `MOST_ADDED` (150) companies. It guesses an address from the company's name on Greenhouse, Lever, Ashby and SmartRecruiters only, and confirms that the page
   belongs to that company. In a check of about 200 names on 27 Dec 2026, 39 qualified and are now in `listing.py`. Most Indian start-ups
   use systems without a readable page. Workable and BambooHR were tried and refused or gave nothing useful.
 * Jobs that weren't read aren't saved, so the next run finds them again.
