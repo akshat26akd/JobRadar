@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero" id="hero">
+  <div class="hero-text">
+    <h1>{{ greeting }}, {{ user.name.split(' ')[0] }}</h1>
+    <p id="agent-line" aria-live="polite">Loading…</p>
+    <p class="tip"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#bulb"/></svg><span>{{ tip }}</span></p>
+    <ol class="progress" id="progress" hidden>
+      <li>Search</li><li>Score</li><li>Write</li><li>Finish</li>
+    </ol>
+    <div class="hero-actions">
+    <form method="post" action="/agent/run-now" id="run-form"><button class="primary big">▶ Run once</button></form>
+    <form method="post" action="/agent/stop" id="stop-form" hidden data-confirm="Stop this run? Jobs from portals already searched are kept."><button class="big">■ Stop</button></form>
+    <a href="/run-log" id="run-log">Run log</a>
+    </div>
+  </div>
+  {% include "dashboard/hero_art.html" %}
+</section>
+<div id="new-results" class="flash success" hidden>The run has finished. <a href="/dashboard">Show the latest results</a></div>
+
+{% if not setup_done %}
+<section class="card">
+  <h2>Get started</h2>
+  <ol class="checklist">
+    {% for s in steps %}
+    <li class="{{ 'done' if s.done }}"><span class="tick" aria-hidden="true">{{ '✓' if s.done else loop.index }}</span>
+      <div><b>{{ s.title }}</b>{% if s.done %}<span class="sr"> (done)</span>{% elif s.text %}<p class="muted small">{{ s.text }}</p>{% endif %}</div>
+      {% if not s.done and s.url %}<a class="button small-btn" href="{{ s.url }}">{{ s.action }}</a>{% endif %}</li>
+    {% endfor %}
+  </ol>
+</section>
+{% elif not ai.connected %}
+<div class="flash error">{{ ai.error or "Gemini isn't connected." }} Jobs are scored by keywords and letters are basic templates until you <a href="/settings#ai">connect Gemini</a>.</div>
+{% endif %}
+
+<section class="stats" aria-label="Summary">
+  <a class="stat violet" href="/jobs?status=active"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#jobs"/></svg><div><b id="c-review">{{ counts.get('ready', 0) + counts.get('matched', 0) }}</b><span>To review</span></div></a>
+  <a class="stat amber" href="#matches"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#new"/></svg><div><b>{{ fresh }}</b><span>New in the latest run</span></div></a>
+  <a class="stat blue" href="/applications"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#sent"/></svg><div><b id="c-applied">{{ week.total }}</b><span>Applied</span></div></a>
+  <a class="stat green" href="/applications"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#chat"/></svg><div><b id="c-interview">{{ counts.get('interview', 0) + counts.get('offer', 0) }}</b><span>Interviews and offers</span></div></a>
+</section>
+
+{% if setup_done %}
+<section class="momentum" aria-label="Your progress">
+  <div class="card">
+    <div class="page-head"><h2 style="margin:0">This week</h2>
+      {% if week.streak > 1 %}<span class="streak"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#flame"/></svg> {{ week.streak }} weeks in a row</span>{% endif %}</div>
+    <div class="week">
+      <div class="goal" style="--v:{{ week.percent }}"><div><b>{{ week.done }}</b><small>of {{ week.goal }} sent</small></div></div>
+      <div class="grow"><b>{{ week.text }}</b>
+        <ul class="bars" aria-label="Applications sent each day">
+          {% for d in week.days %}<li class="{{ 'today' if d.today }} {{ 'has' if d.count }}" title="{{ d.name }}: {{ d.count }}"><span class="sr">{{ d.count }} on </span><i style="--h:{{ d.height }}"></i>{{ d.name }}</li>{% endfor %}
+        </ul></div>
+    </div>
+    <p class="small foot"><a href="/settings#preferences">Change weekly goal</a></p>
+  </div>
+  {% if next_job %}
+  <div class="card next">
+    <h2>Your best next step</h2>
+    <div class="match-head">
+      <div class="ring s{{ (next_job.score or 0) // 10 }}" style="--v:{{ next_job.score or 0 }}" role="img" aria-label="Match score {{ next_job.score or 0 }} out of 100"><b>{{ next_job.score or '–' }}</b></div>
+      <div class="match-title"><h3>{{ next_job.title }}</h3><p>{{ next_job.company or 'Company not shown' }}</p></div>
+    </div>
+    <a class="button primary" href="/jobs/{{ next_job.id }}">Open this job</a>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="layout">
+  <section id="matches">
+    <h2>Your best matches</h2>
+    {% if tabs %}
+    <nav class="tabs" aria-label="Job portals">
+      {% for t in tabs %}
+      <a href="/dashboard?tab={{ t.key }}#matches" {% if t.key == tab %}class="on" aria-current="true"{% endif %}>{{ t.label }} <span class="count">{{ t.total }}</span>{% if t.fresh %}<span class="dot" title="{{ t.fresh }} new"></span><span class="sr"> {{ t.fresh }} new</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+    {% set st = portal_status.get(tab, {}) %}
+    {% if st.last_search_at %}<p class="muted small">Last searched {{ st.last_search_at | day }}: {{ st.last_result }}</p>{% endif %}
+    {% for j in jobs %}{% include "dashboard/match_card.html" %}{% else %}
+    <div class="card empty">
+      {% include "shared/empty_art.html" %}
+      {% if not run_no %}<h3>No jobs yet</h3><p class="muted">Finish the steps above, then press <b>Run once</b>. Your best matches will appear here.</p>
+      {% else %}<h3>No open matches here</h3><p class="muted">Try another portal, add job titles or cities, or lower the minimum score.</p>
+      {% if why_empty %}<div class="why-empty"><b>What happened in the latest run</b><ul>{% for line in why_empty %}<li>{{ line }}</li>{% endfor %}</ul><a href="/run-log">Open the run log</a></div>{% endif %}
+      <a class="button" href="/settings#preferences">Change preferences</a> <a class="button" href="/settings#ai-scoring">Change minimum score</a>{% endif %}
+    </div>
+    {% endfor %}
+    {% if jobs %}<p class="center"><a href="/jobs">See all jobs →</a></p>{% endif %}
+  </section>
+
+  <aside>
+    <section class="card" id="portals">
+      <h2>Job portals</h2>
+      {% set portals_back = '/dashboard#portals' %}{% include "settings/portals.html" %}
+      <a class="small" href="/settings#portals">Choose which to search →</a>
+    </section>
+    {% if quick_links %}
+    <details class="card quick"><summary>Search the sites yourself</summary>
+      {% for q in quick_links %}
+      <p class="small"><b>{{ q.label }}</b><br>{% for name, url in q.links.items() %}<a class="chip" href="{{ url }}" target="_blank" rel="noopener">{{ name }} ↗</a>{% endfor %}</p>
+      {% endfor %}
+    </details>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script>startDashboardPolling();</script>{% endblock %}

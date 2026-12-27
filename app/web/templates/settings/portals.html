@@ -1,0 +1,29 @@
+{% if connecting %}
+<div class="flash info" id="connecting">
+  <b>Log in to {{ connecting | join(', ') }} in the browser window that just opened.</b> Google sign-in works too. The window
+  closes by itself and this page updates. If it stays open after you've logged in, use this button:
+  <form method="post" action="/portals/finish" data-busy="Checking…">
+    <input type="hidden" name="next_url" value="{{ portals_back }}"><button class="small-btn">I've logged in</button></form>
+</div>
+{% endif %}
+<ul class="portals">
+  {% for key, p in platforms.items() %}
+  {% set st = portal_status.get(key, {}) %}
+  <li class="portal">
+    <span class="badge c{{ loop.index0 }}" aria-hidden="true">{% if p.login_url %}{{ p.label[0] }}{% else %}<svg class="i" aria-hidden="true"><use href="/static/icons.svg#globe"/></svg>{% endif %}</span>
+    <div class="portal-name"><b>{{ p.label }}</b>
+      {% if not p.login_url %}<span class="muted small">No login needed</span>{% elif st.connected %}<span class="ok small">✔ Connected</span>{% else %}<span class="muted small">Not connected</span>{% endif %}</div>
+    {% if portal_toggles %}
+    <label class="inline small switch"><input type="checkbox" form="portal-form" name="portal_{{ key }}" {{ 'checked' if key in prefs.portals }}> Search this portal</label>
+    {% endif %}
+    {% if not p.login_url %}
+    {% elif st.connected %}
+    <form method="post" action="/portals/{{ key }}/disconnect" data-busy="…" data-confirm="Disconnect {{ p.label }}? You'll need to log in again to use it.">
+      <input type="hidden" name="next_url" value="{{ portals_back }}"><button class="link small">Disconnect</button></form>
+    {% else %}
+    <form method="post" action="/portals/{{ key }}/connect" data-busy="Opening…">
+      <input type="hidden" name="next_url" value="{{ portals_back }}"><button class="small-btn">Connect</button></form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>

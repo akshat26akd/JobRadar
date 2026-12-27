@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Create account{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block header %}{% include "shared/theme.html" %}{% endblock %}
+{% block content %}
+<div class="auth card">
+  <div class="auth-brand"><img src="/static/logo.svg" alt="" width="52" height="52">{{ app_name }}</div>
+  <h1>Create your account</h1>
+  <p class="muted">Finds jobs that fit you on India's job portals, scores them, and finds people to contact. You do the
+    applying. Your account is stored only on this computer.</p>
+  <form method="post" action="/register" class="stack">
+    <label>Full name <input name="name" autocomplete="name" required autofocus></label>
+    <label>Email <input type="email" name="email" autocomplete="username" required></label>
+    <label>Password <small>At least 8 characters</small>
+      <input type="password" name="password" minlength="8" autocomplete="new-password" required></label>
+    <label>Confirm password <input type="password" name="password2" minlength="8" autocomplete="new-password" required></label>
+    <button class="primary big">Create account</button>
+  </form>
+  <p class="muted small foot">Already have an account? <a href="/login">Log in</a></p>
+</div>
+{% endblock %}

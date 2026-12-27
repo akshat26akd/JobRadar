@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Job preferences{% endblock %}
+{% block content %}
+{% include "account/steps.html" %}
+<div class="card">
+  <h1>What are you looking for?</h1>
+  <p class="muted">Filled in from your profile. You can change this any time in Settings.</p>
+  <form method="post" action="/onboarding/preferences" class="stack">
+    {% include "settings/preferences_form.html" %}
+    <div class="row-end"><a class="button" href="/onboarding/profile">Back</a><button class="primary">Finish setup</button></div>
+  </form>
+</div>
+{% endblock %}

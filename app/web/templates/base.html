@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} · {{ app_name }}</title>
+  <script>
+    // Before anything is drawn, so the page doesn't flash in the other theme.
+    try { document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) {}
+  </script>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip" href="#main">Skip to content</a>
+{% block header %}<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="32" height="32">{{ app_name }}</a>
+    {% if user %}
+    <nav aria-label="Main">
+      {% for url, label, icon in [('/dashboard', 'Dashboard', 'home'), ('/jobs', 'Jobs', 'jobs'), ('/applications', 'Applications', 'sent'), ('/settings', 'Settings', 'settings')] %}
+      <a href="{{ url }}" {% if request.url.path.startswith(url) %}class="on" aria-current="page"{% endif %}><svg class="i" aria-hidden="true"><use href="/static/icons.svg#{{ icon }}"/></svg>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% include "shared/theme.html" %}
+    <form method="post" action="/logout" class="userbox"><a class="me" href="/settings#account" title="{{ user.email }}">{% with size = '' %}{% include "shared/avatar.html" %}{% endwith %}<span class="me-name">{{ user.name }}</span></a><button class="link">Log out</button></form>
+    {% else %}<span class="grow"></span>{% include "shared/theme.html" %}{% endif %}
+  </div>
+</header>{% endblock %}
+<main class="container" id="main">
+  <div aria-live="polite">
+  {% for kind, msg in flashes %}
+  <div class="flash {{ kind }}">{{ msg }}</div>
+  {% endfor %}
+  </div>
+  {% block content %}{% endblock %}
+</main>
+<script src="/static/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

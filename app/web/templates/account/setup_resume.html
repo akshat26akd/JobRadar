@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Upload resume{% endblock %}
+{% block content %}
+{% include "account/steps.html" %}
+<div class="narrow">
+  {% if not ai.connected %}
+  <div class="card">
+    <h2>First, connect Gemini <span class="muted">(recommended)</span></h2>
+    <p class="muted">With a free Gemini key, AI reads your resume and fills in your profile. Without it you get a basic version that needs
+      more editing.</p>
+    {% include "settings/ai_key_steps.html" %}
+    <form method="post" action="/settings/ai/key" class="stack" data-busy="Checking the key…">
+      <input type="hidden" name="next_url" value="/onboarding/resume">
+      <label>API key <small>Stored encrypted on this computer.</small><input type="password" name="key" autocomplete="off" required></label>
+      <button>Save and check</button>
+    </form>
+  </div>
+  {% endif %}
+  <div class="card">
+    <h1>Upload your resume</h1>
+    <p class="muted">{% if ai.connected %}Gemini reads it with your name, email, phone and links removed first.{% else %}You can edit everything in the next step.{% endif %}</p>
+    <form method="post" action="/onboarding/resume" enctype="multipart/form-data" class="stack" data-busy="Reading your resume…">
+      <label class="drop"><b>Choose a file or drop it here</b><span class="muted small">PDF, DOCX or TXT, up to 5 MB</span>
+        <input type="file" name="resume" accept=".pdf,.docx,.txt" required></label>
+      <button class="primary big">Upload and continue</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,1 +1,1 @@
-"""Local AI job-hunting agent."""
+"""JobRadar: a personal job search app that runs on this computer."""

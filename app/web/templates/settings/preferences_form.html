@@ -1,0 +1,28 @@
+<input type="hidden" name="_prefs_form" value="1">
+<label>Job titles <small>Separate with commas, most wanted first. A job must match one of these. The first 5 are searched.</small>
+  <textarea name="target_roles" rows="2" placeholder="DevOps Engineer, Site Reliability Engineer">{{ prefs.target_roles | join(', ') }}</textarea></label>
+<label>Cities in India <small>Separate with commas. The first 5 are searched. Leave empty for all of India.</small>
+  <input name="locations" value="{{ prefs.locations | join(', ') }}" placeholder="Bengaluru, Pune, Hyderabad"></label>
+<fieldset><legend>Work mode</legend>
+  <div class="checks">
+  {% for key, label in [('onsite', 'On-site'), ('hybrid', 'Hybrid'), ('remote', 'Remote')] %}
+  <label class="toggle"><input type="checkbox" name="mode_{{ key }}" {{ 'checked' if key in prefs.work_modes }}><span>{{ label }}</span></label>
+  {% endfor %}
+  </div>
+</fieldset>
+<div class="grid3">
+  <label>Expected salary <input name="expected_salary" value="{{ prefs.expected_salary }}" placeholder="e.g. 18 LPA"></label>
+  <label>Notice period <input name="notice_period" value="{{ prefs.notice_period }}" placeholder="e.g. 60 days"></label>
+  <label>Posted in the last (days) <input type="number" name="posted_within_days" min="1" max="90" value="{{ prefs.posted_within_days }}"></label>
+</div>
+
+<h3>Filters</h3>
+  <div class="stack">
+    <label>Extra title keywords <small>Also accept titles with these words, e.g. SRE, Platform.</small>
+      <input name="title_keywords" value="{{ prefs.title_keywords | join(', ') }}"></label>
+    <label>Skip titles containing
+      <input name="exclude_title_keywords" value="{{ prefs.exclude_title_keywords | join(', ') }}"></label>
+    <label>Skip these companies <small>For example, your current employer.</small>
+      <input name="exclude_companies" value="{{ prefs.exclude_companies | join(', ') }}"></label>
+    <label class="inline switch"><input type="checkbox" name="min_experience_fit" {{ 'checked' if prefs.min_experience_fit }}> Skip jobs that need far more experience than I have</label>
+  </div>

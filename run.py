@@ -11,7 +11,7 @@ if sys.version_info < (3, 11):
 
 import uvicorn  # noqa: E402
 
-from app.config import APP_NAME, HOST, PORT  # noqa: E402
+from app.core.config import APP_NAME, HOST, PORT  # noqa: E402
 
 
 def free_port(start: int) -> int:

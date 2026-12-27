@@ -1,0 +1,29 @@
+{% set links = profile.links or {} %}
+<div class="grid2">
+  <label>Full name <input name="name" data-mirror="name" value="{{ profile.name or '' }}"></label>
+  <label>Email <input name="email" value="{{ profile.email or '' }}"></label>
+  <label>Phone <input name="phone" value="{{ profile.phone or '' }}"></label>
+  <label>Current location <input name="location" value="{{ profile.location or '' }}" placeholder="e.g. Pune, India"></label>
+  <label>Current title <input name="current_title" value="{{ profile.current_title or '' }}"></label>
+  <label>Current company <input name="current_company" value="{{ profile.current_company or '' }}"></label>
+  <label>Years of experience <input type="number" step="any" min="0" name="years_experience" value="{{ profile.years_experience or 0 }}"></label>
+  <label>Seniority
+    <select name="seniority">
+      {% for s in ['', 'entry', 'mid', 'senior', 'lead'] %}
+      <option value="{{ s }}" {{ 'selected' if (profile.seniority or '') == s }}>{{ s or '—' }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>LinkedIn <input name="link_linkedin" value="{{ links.linkedin or '' }}"></label>
+  <label>GitHub <input name="link_github" value="{{ links.github or '' }}"></label>
+  <label>Portfolio <input name="link_portfolio" value="{{ links.portfolio or '' }}"></label>
+  <label>Education <input name="education" value="{{ profile.education or '' }}"></label>
+</div>
+<label>Headline <input name="headline" value="{{ profile.headline or '' }}"></label>
+<label>Summary <textarea name="summary" rows="3">{{ profile.summary or '' }}</textarea></label>
+<label>Skills <small>Separate with commas, most important first.</small>
+  <textarea name="skills" rows="3">{{ (profile.skills or []) | join(', ') }}</textarea></label>
+<label>Suggested roles <small>Separate with commas.</small>
+  <textarea name="suggested_roles" rows="2">{{ (profile.suggested_roles or []) | join(', ') }}</textarea></label>
+<label>Key achievements <small>One per line. Used in cover letters.</small>
+  <textarea name="highlights" rows="4">{{ (profile.highlights or []) | join('\n') }}</textarea></label>

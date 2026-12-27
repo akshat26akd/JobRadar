@@ -10,8 +10,8 @@ he ticked, filters and scores jobs against his resume with Gemini, finds people 
 stops.
 
 It runs on his personal Windows laptop (Intel i5, 16 GB RAM, no usable GPU; Edge is the default browser) with a free Gemini
-API key. It was first called "Job Hunt Agent", which is why names such as `JHA_PORT` and `jobhunt.db` remain. Keep them, or
-existing installs lose their data.
+API key. It had another name at first. On 27 Dec 2026 he asked to remove it everywhere. The only trace is in `app/core/db.py`, which renames
+the old `jobhunt.db` once; keep that, or installs that weren't updated yet lose their data.
 
 ## Working with this user
 
@@ -26,16 +26,16 @@ existing installs lose their data.
 
 * One run per button press. No timers, schedules or intervals anywhere.
 * India only. Job portals: LinkedIn, Naukri, Indeed India, Instahyre, Wellfound. Adzuna and similar sources were removed on
-  purpose. On 27 Dec 2026 he asked for famous companies' own career sites, so `app/sources/companies.py` was added, with a fixed list
-  of companies. Some of them use Greenhouse; that is fine.
+  purpose. On 27 Dec 2026 he asked for famous companies' own career sites, so `app/search/companies/` was added. Some of them use Greenhouse;
+  that is fine. The same day he asked for the list to grow after each run (`finder.py`, setting `auto_companies`).
 * Use the computer's default browser; there is no browser setting.
 * Portal buttons say **Connect**, then **Connected**. The login window opens in the centre and closes itself after login.
-* Show the real best 15 per portal, not the first 15 found (default in `app/prefs.py`).
+* Show the real best 15 per portal, not the first 15 found (default in `app/core/prefs.py`).
   `search_plan` makes up to 10 searches (first title in up to 5 cities, up to 4 other titles India-wide, one remote), and a portal
   gets about 10 result pages per run (`RESULT_PAGES`).
 * Only jobs in his chosen cities, or remote. "India" in the city list is ignored when other cities are listed.
 * Jobs seen in an earlier run say **Already listed**.
-* Keep AI requests low by batching. He chooses the scoring and letter models on the **AI** page.
+* Keep AI requests low by batching. He chooses the scoring and letter models in **Settings → Gemini AI**.
 * Never apply, message or submit forms automatically.
 * Contacts: hiring team first, then recruiter or HR, then anyone else at the company. Automatic for all
   jobs to review, best first, plus a **Find contacts** button (27 Dec 2026; it was the best 5 per run). `MAX_LOOKUPS_PER_DAY` (15)
@@ -43,12 +43,27 @@ existing installs lose their data.
 * A run writes only LinkedIn messages, and only for jobs with a contact. Cover letters and emails are written when he presses the
   button, to save tokens (decided 27 Dec 2026).
 * Letters and messages: friendly, more about his skills and fit, his account name, no percentages.
-* The dashboard has an **All** tab and no activity list (that is now `/run-log`). AI settings live on the **AI** page only.
+* Colourful look with a light and dark theme slider (`shared/theme.html`, 27 Dec 2026). Colours are defined once, as `light-dark()` variables at the top of
+  `style.css`; the slider sets `data-theme` on the page. Icons are in `static/icons.svg`, drawings in `dashboard/hero_art.html` and
+  `shared/empty_art.html`.
+* All settings stay visible on one page: no tabs or folded sections. Settings save by themselves: a form with `data-autosave` is sent by
+  `app.js` with an `X-Autosave` header, and its route answers with `saved(...)` from `app/web/common.py`. Passwords are sent only when finished,
+  and the API key, resume, password change and delete account keep their buttons.
+* The dashboard motivates with facts only: weekly goal, applications per day, the best open job and a short celebration. No invented
+  numbers or pressure.
+* The dashboard has an **All** tab and no activity list (that is now `/run-log`). AI settings are a section of Settings, with no
+  tab of their own (27 Dec 2026).
 * Ask before stopping or restarting his running server.
 * **Run once** doesn't start without a ticked portal and the ticked note about the sites' rules. Never tick that note for him.
 * No web version for now (decided 23 Dec 2026). The portal search can't move to a server: it needs a logged-in Windows browser, and
   LinkedIn's rules forbid it for a public tool. If he asks again, the idea was a separate app with pasted jobs and permitted job
   sources, hosted with his GitHub student plan.
+
+## Structure
+
+Folders by feature since 27 Dec 2026, at his request. `core` is used by everything and only reaches up for the model names in `ai`; `search/agent.py`
+is the one place that calls `outreach`. In `web`, each file has its own `router`, shared helpers are in `common.py`, and
+templates are in folders with the same names. Keep new code in the folder of its feature.
 
 ## How a run works
 
@@ -65,6 +80,7 @@ existing installs lose their data.
    description. Only the kinds those contacts need are written. The buttons use the same function, with `writer.LETTER` for the cover
    letter and email. An answer that is missing or names another job's company is replaced by a basic template.
 6. `mailsync` reads Gmail, if turned on.
+7. `finder.find_more` checks more employers for the company sites, if turned on.
 
 Both halves are kept in `jobs.kit_json`; either can be missing. `writer.present` prepares them for display: it fills in the contact's name and removes percentages, so older kits benefit
 too.
@@ -74,34 +90,35 @@ even after the fallback, those jobs get their keyword score instead.
 
 ## Gemini
 
-* `app/models.py` is the one place for models: limits, ratings, spacing, thinking level and batch sizes. When you change it,
+* `app/ai/models.py` is the one place for models: limits, ratings, spacing, thinking level and batch sizes. When you change it,
   also update the table in `README.md`.
 * `llm.ask_json` returns `(data, model_used)`. If the chosen model is used up, busy, missing or returns bad JSON, it falls back
-  to the base model (`JHA_GEMINI_MODEL`, default Flash Lite).
+  to the base model (`JOBRADAR_GEMINI_MODEL`, default Flash Lite).
 * A used-up daily limit is recognised by `PerDay` in the error's `quotaId`. The app counts the day in UTC-8 (`db.quota_day`),
   so in summer its count resets an hour after Google's.
 * Limits belong to the Google project, not the key. A second key in the same project gives no extra requests.
-* `app/privacy.py` removes name, email, phone and links before sending. Keep every new prompt behind it.
+* `app/core/privacy.py` removes name, email, phone and links before sending. Keep every new prompt behind it.
 * `matching.brief` shortens job posts before sending (1,600 characters for scoring, 1,200 for messages, 3,000 for
   letters). It keeps requirements and
   drops company introductions, benefits and legal notes. Tested on made-up posts only.
 * The run log's last line shows tokens per run, taken from Gemini's `usageMetadata`.
 * Real use: before batching, 44 requests for 68 scored jobs and 20 letters. After it, 6 requests for 28 jobs and 10 letters.
 
-## Portal quirks (`app/sources/portals.py`)
+## Portal quirks (`app/search/portals.py`)
 
 These break when a site changes its pages. If a portal finds 0 jobs, start here.
 
 | Portal | Notes |
 |---|---|
 | LinkedIn | Result cards are found by `[componentkey^="job-card-component-ref-"]` |
-| LinkedIn contacts (`app/contacts.py`) | Searching people by company name returns the wrong people. So: company search, exact name match (an Indian office wins over a namesake), then `/company/<name>/people/`. Class names there are random, so a person's card is the largest block linking to one `/in/` profile. Too many requests give HTTP 429 |
+| LinkedIn contacts (`app/outreach/contacts.py`) | Searching people by company name returns the wrong people. So: company search, exact name match (an Indian office wins over a namesake), then `/company/<name>/people/`. Class names there are random, so a person's card is the largest block linking to one `/in/` profile. Too many requests give HTTP 429 |
 | Indeed | Uses `in.indeed.com`. Full text needs a login; it is in `#jobDescriptionText` or `.simple-job-description-html` |
 | Naukri | Works without a login |
 | Instahyre | Search uses the site's own data address. The description comes from the public job page, fetched without cookies (`credentials: 'omit'`), because an unfinished Instahyre profile gets redirected |
 | Wellfound | Login is recognised by the `rl_user_id` cookie |
 
-Company sites (`app/sources/companies.py`), one row of `LIST` and `READ` per job system:
+Company sites (`app/search/companies/`: `listing.py` the companies, `systems.py` one row of `LIST` and `READ` per job system, `search.py`
+one search, `finder.py` new companies):
 
 * The source is called `companies` in the database and has no `login_url` in `browser.PLATFORMS`. Use `browser.LOGIN_PLATFORMS` where a
   login matters.
@@ -110,16 +127,24 @@ Company sites (`app/sources/companies.py`), one row of `LIST` and `READ` per job
 * Workday ignores a filter it doesn't know and then returns jobs from every country, so `workday_filter` reads the site's real one.
 * Google asks programs not to open result pages after the first. Meta and Goldman Sachs forbid automated reading: don't add them.
 * Before adding a company, check who the address belongs to, because the names in Oracle and Workday addresses are often unclear.
+* General titles (27 Dec 2026): on company sites only, `matching.general_title` accepts titles such as "SDE II" and the description must
+  name `ENOUGH_SKILLS` of his skills. In a live test this raised the matches from 15 to 28. Read jobs that don't fit are saved as
+  filtered, so they aren't opened again.
+* Up to 30 of its jobs are scored per run instead of 15, because it stands for more than a hundred sites.
+* If the portal search or the company search crashes, the other one and the scoring go on (`agent.run_cycle`).
+* `finder.py` guesses an address from the company's name on Greenhouse, Lever, Ashby and SmartRecruiters only, and confirms that the page
+  belongs to that company. In a check of about 200 names on 27 Dec 2026, 39 qualified and are now in `listing.py`. Most Indian start-ups
+  use systems without a readable page. Workable and BambooHR were tried and refused or gave nothing useful.
 * Jobs that weren't read aren't saved, so the next run finds them again.
 
-`app/browser.py`: searching happens in a window placed off-screen at -2400,-2400. During **Connect** the app only reads which
+`app/search/browser.py`: searching happens in a window placed off-screen at -2400,-2400. During **Connect** the app only reads which
 cookies exist, never passwords. A browser profile can be open in only one window at a time.
 
 ## Changing and testing
 
-* Windows only. Keep PowerShell commands compatible with version 5.1. Source files use CRLF line endings.
+* Windows only. Keep PowerShell commands compatible with version 5.1. Files are stored with LF line endings.
 * There is no test suite. Earlier changes were tested with temporary scripts, deleted afterwards. To repeat that:
-  1. Set `JHA_DATA_DIR` to a new temporary folder and `JHA_PORT` to a free port **before** importing `app`.
+  1. Set `JOBRADAR_DATA_DIR` to a new temporary folder and `JOBRADAR_PORT` to a free port **before** importing `app`.
   2. Replace the portal searches and the Gemini HTTP calls with fakes. Include busy, used-up and bad-JSON answers.
   3. Check pages with Playwright in light, dark and phone sizes.
 * Run the app with `start.bat`, or `python run.py` in a prepared environment.
@@ -128,11 +153,12 @@ cookies exist, never passwords. A browser profile can be open in only one window
 
 ## Not yet confirmed
 
-* Company sites: on 27 Dec 2026 Microsoft answered single checks but refused with HTTP 429 in every full test run, perhaps because of the
-  repeated testing. The limit of 10 Workday companies per run is an estimate. The pages and routes in `app/main.py` weren't run,
-  because the packages couldn't be installed on that computer.
+* He got 0 jobs to review on his other laptop with the version of 27 Dec 2026 (`fd2ef83`). The cause isn't known; ask for the run log.
+* Company sites: on 27 Dec 2026 Microsoft refused with HTTP 429 in most test runs and answered in the last one, so it is searched last
+  in its group. The limit of 10 Workday companies per run is an estimate. The app and its pages were run only on a
+  small stand-in for FastAPI, because the packages couldn't be installed on that computer.
 * Instahyre descriptions: the final reading code has not been run on the live site.
 * The current letter prompt has been tested only with simulated answers. Ask him how real letters read, and whether messages
-  written in one request sound alike. If they do, lower `message_batch` in `app/models.py`.
+  written in one request sound alike. If they do, lower `message_batch` in `app/ai/models.py`.
 * The LinkedIn job poster (`.message-the-recruiter` on the public job page): tested only with a made-up page, because none of 7
   real posts checked named one. The rest of the contact lookup worked on the live site for one company.
