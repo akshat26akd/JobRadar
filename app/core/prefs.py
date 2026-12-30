@@ -15,6 +15,7 @@ DEFAULT_PREFS: dict[str, Any] = {
     "expected_salary": "",
     "notice_period": "",
     "min_match_score": 70,
+    "clear_below": 85,
     "weekly_goal": 10,
     "auto_messages": True,
     "use_llm": True,
@@ -33,7 +34,7 @@ DEFAULT_PREFS: dict[str, Any] = {
 }
 
 LIST_FIELDS = {"target_roles", "title_keywords", "exclude_title_keywords", "locations", "exclude_companies"}
-INT_FIELDS = {"posted_within_days": (1, 90), "min_match_score": (0, 100), "weekly_goal": (1, 100),
+INT_FIELDS = {"posted_within_days": (1, 90), "min_match_score": (0, 100), "clear_below": (0, 100), "weekly_goal": (1, 100),
               "max_llm_calls_per_day": (0, 2000), "email_lookback_days": (1, 60)}
 AI_BOOL_FIELDS = ("auto_messages", "use_llm")
 RENAMED = {"auto_messages": "auto_prepare_kits", "auto_contacts": "contacts_per_run"}  # new name: old name, on or off

@@ -8,8 +8,9 @@ from fastapi.responses import FileResponse, RedirectResponse
 
 from ..core import db, security
 from ..core.config import user_dir
+from ..outreach import contacts
 from ..search import agent, browser
-from .common import current_user, flash, render, require_user, saved
+from .common import APPLIED_STATUSES, current_user, flash, render, require_user, saved
 
 router = APIRouter()
 
@@ -129,6 +130,49 @@ async def settings_password(request: Request, current: str = Form(...), new: str
         db.execute("UPDATE users SET pw_hash=? WHERE id=?", (security.hash_password(new), user["id"]))
         flash(request, "Password changed", "success")
     return RedirectResponse("/settings#account", status_code=303)
+
+
+def _applications(user_id: int) -> int:
+    return db.one(f"SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND status IN ({','.join('?' * len(APPLIED_STATUSES))})",
+                  (user_id, *APPLIED_STATUSES))["n"]
+
+
+@router.get("/settings/clear-jobs")
+async def clear_jobs_page(request: Request):
+    """The second step before anything is deleted: what will go, what stays, and the final button."""
+    user = require_user(request)
+    applications = _applications(user["id"])
+    return render(request, "settings/clear_jobs.html", applications=applications,
+                  others=sum(db.job_counts(user["id"]).values()) - applications)
+
+
+@router.post("/settings/clear-jobs")
+async def clear_jobs(request: Request, confirm: str = Form(""), with_applications: str = Form("")):
+    user = require_user(request)
+    uid = user["id"]
+    if confirm != "yes":
+        return RedirectResponse("/settings/clear-jobs", status_code=303)
+    if agent.state(uid).running:
+        flash(request, "A run is in progress. Stop it or wait until it has finished, then clear the data.", "error")
+        return RedirectResponse("/settings/clear-jobs", status_code=303)
+    keep = () if with_applications == "on" else APPLIED_STATUSES
+    going = f"user_id=? AND status NOT IN ({','.join('?' * len(keep))})"
+    count = 0
+
+    def delete() -> None:
+        nonlocal count
+        with db.transaction():
+            db.execute(f"DELETE FROM email_events WHERE user_id=? AND (job_id IS NULL OR job_id IN (SELECT id FROM jobs WHERE {going}))",
+                       (uid, uid, *keep))
+            count = db.execute(f"DELETE FROM jobs WHERE {going}", (uid, *keep))
+            db.execute("UPDATE jobs SET first_run=NULL, last_run=NULL, review_run=NULL WHERE user_id=?", (uid,))
+            db.execute("DELETE FROM events WHERE user_id=?", (uid,))
+            db.execute("UPDATE portal_status SET last_search_at=NULL, last_result=NULL WHERE user_id=?", (uid,))
+
+    contacts.deleting_jobs(uid, delete)
+    db.log_event(uid, f"Job data cleared: {count} jobs deleted")
+    flash(request, f"{count} jobs deleted. Press Run once to start fresh.", "success")
+    return RedirectResponse("/dashboard", status_code=303)
 
 
 @router.post("/settings/delete-account")

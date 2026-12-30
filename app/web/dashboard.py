@@ -11,12 +11,14 @@ from ..ai import llm
 from ..core import db
 from ..core.config import COUNTRY
 from ..core.prefs import with_defaults
-from ..search import agent, browser
-from .common import also_on, contact_context, flash, portal_context, render, require_user, week_progress
+from ..search import agent, browser, matching
+from .common import APPLIED_STATUSES, also_on, contact_context, flash, portal_context, render, require_user, week_progress
 
 router = APIRouter()
 
 ALL_TAB_JOBS = 30
+TOP_TAB_JOBS = 25
+TOP_TAB_SCORE = 75  # also leaves out jobs known only by their title, which get 74 at most
 TIPS = (
     "Start with the jobs marked New. Early applications are easier for a recruiter to notice.",
     "One good application today is better than ten rushed ones tomorrow.",
@@ -48,34 +50,73 @@ def quick_search_links(prefs: dict, profile: dict) -> list[dict]:
     return links
 
 
-def match_tabs(user_id: int, prefs: dict, run_no: int) -> list[dict]:
-    """'All', then one tab per portal that is switched on or has open matches."""
+def top_of_each(user_id: int, prefs: dict) -> list[dict]:
+    """The best jobs of every portal, about the same number from each, best first. Every job is listed once.
+
+    The portals take turns, so one with many good jobs can't push out the others, but it fills up what they leave free.
+    """
+    names = list(browser.PLATFORMS)
+    columns = f"SELECT id, source, company, title, location, url, score, {db.REVIEW_RUN} AS review_run FROM jobs WHERE user_id=? AND source IN " \
+              f"({','.join('?' * len(names))}) AND status "
+    jobs = db.query(columns + "IN ('ready','matched') AND score >= ? ORDER BY score DESC, COALESCE(posted_at, found_at) DESC",
+                    (user_id, *names, max(TOP_TAB_SCORE, prefs["min_match_score"])))
+    done = (*APPLIED_STATUSES, "skipped")
+    handled = db.query(columns + f"IN ({','.join('?' * len(done))})", (user_id, *names, *done))
+    waiting = {name: [j for j in jobs if j["source"] == name] for name in names}
+    picked: list[dict] = []
+    while any(waiting.values()) and len(picked) < TOP_TAB_JOBS:
+        for name in sorted((n for n in names if waiting[n]), key=lambda n: -waiting[n][0]["score"]):
+            while waiting[name] and len(picked) < TOP_TAB_JOBS:
+                job = waiting[name].pop(0)
+                if not any(matching.nearly_same_job(other, job) for other in picked + handled):
+                    picked.append(job)
+                    break
+    for job in picked:
+        job["copies"] = [{"key": j["source"], "label": browser.PLATFORMS[j["source"]]["label"], "url": j["url"]}
+                         for j in jobs if j["source"] != job["source"] and matching.nearly_same_job(j, job)]
+    return sorted(picked, key=lambda j: -j["score"])
+
+
+def match_tabs(user_id: int, prefs: dict, run_no: int, top: list[dict]) -> list[dict]:
+    """'All', 'New' and 'Top 25', then one tab per portal that is switched on or has open matches."""
     counts = {r["source"]: r for r in db.query(
-        "SELECT source, COUNT(*) AS n, SUM(COALESCE(first_run, 0)=?) AS fresh FROM jobs WHERE user_id=? "
+        f"SELECT source, COUNT(*) AS n, SUM({db.REVIEW_RUN} >= ?) AS fresh FROM jobs WHERE user_id=? "
         "AND status IN ('ready','matched') GROUP BY source", (run_no, user_id))}
     tabs = [{"key": k, "label": p["label"], "total": counts[k]["n"] if k in counts else 0,
              "fresh": counts[k]["fresh"] if k in counts else 0}
             for k, p in browser.PLATFORMS.items() if k in prefs["portals"] or k in counts]
     everything = {"key": "all", "label": "All", **{k: sum(t[k] for t in tabs) for k in ("total", "fresh")}}
-    return [everything, *tabs] if tabs else []
+    best = {"key": "top", "label": f"Top {TOP_TAB_JOBS}", "total": len(top), "fresh": sum(j["review_run"] >= run_no for j in top)}
+    new = {"key": "new", "label": "New", "total": everything["fresh"], "fresh": 0}
+    return [everything, new, best, *tabs] if tabs else []
 
 
-def top_matches(user_id: int, platform: str, run_no: int, limit: int) -> list[dict]:
-    """Best open matches. A portal's tab starts with jobs first found in the latest run; 'all' is purely by score."""
-    if platform == "all":
+def top_matches(user_id: int, platform: str, run_no: int, limit: int, top: list[dict]) -> list[dict]:
+    """Best open matches. A portal's tab starts with jobs first found in the latest run; 'all' and 'new' are purely by score."""
+    if platform == "top":
+        full = {j["id"]: j for j in db.query(f"SELECT * FROM jobs WHERE id IN ({','.join('?' * len(top))})", [j["id"] for j in top])}
+        jobs = [full[j["id"]] for j in top]
+    elif platform == "new":
+        jobs = db.query(f"SELECT * FROM jobs WHERE user_id=? AND status IN ('ready','matched') AND {db.REVIEW_RUN} >= ? "
+                        "ORDER BY score DESC, found_at DESC", (user_id, run_no))
+    elif platform == "all":
         names = list(browser.PLATFORMS)
         jobs = db.query("SELECT * FROM jobs WHERE user_id=? AND status IN ('ready','matched') AND source IN "
                         f"({','.join('?' * len(names))}) ORDER BY score DESC, found_at DESC LIMIT ?", (user_id, *names, limit))
     else:
         jobs = db.query("SELECT * FROM jobs WHERE user_id=? AND status IN ('ready','matched') AND source=? "
-                        "ORDER BY COALESCE(first_run, 0)=? DESC, score DESC, found_at DESC LIMIT ?",
+                        f"ORDER BY {db.REVIEW_RUN} >= ? DESC, score DESC, found_at DESC LIMIT ?",
                         (user_id, platform, run_no, limit))
     for j in jobs:
-        j["is_new"] = j["first_run"] == run_no
+        j["is_new"] = (j["review_run"] or j["first_run"] or 0) >= run_no
         j["found_again"] = not j["is_new"] and j["last_run"] == run_no
         j.update(contact_context(j))
         j["missing"] = json.loads(j["missing_skills"] or "[]")
         j["also_on"] = also_on(user_id, j["id"])
+    if platform == "top":
+        for job, chosen in zip(jobs, top):
+            seen = {o["url"] for o in job["also_on"]}
+            job["also_on"] += [c for c in chosen["copies"] if c["url"] and c["url"] not in seen]
     return jobs
 
 
@@ -83,7 +124,7 @@ def why_empty(user_id: int, run_no: int, prefs: dict) -> list[str]:
     """What happened to the jobs of the latest run, in plain words, for when there is nothing to review."""
     rows = db.query("SELECT status, score, score_reason FROM jobs WHERE user_id=? AND last_run=?", (user_id, run_no))
     if not rows:
-        return ["No jobs were found. The run log shows what each portal answered."]
+        return []  # the job data was cleared since
     lines = [f"Jobs found: {len(rows)}"]
     reasons = [r["score_reason"] or "" for r in rows if r["status"] == "filtered"]
     known = (("Filtered: title", "Other job titles"), ("Filtered: location", "In other cities or work modes"),
@@ -94,6 +135,9 @@ def why_empty(user_id: int, run_no: int, prefs: dict) -> list[str]:
     low = [r["score"] or 0 for r in rows if r["status"] == "low"]
     if low:
         lines.append(f"Below your minimum score of {prefs['min_match_score']}: {len(low)}. The best one got {max(low)}.")
+    cleared = sum(r["status"] == "cleared" for r in rows)
+    if cleared:
+        lines.append(f"Older jobs cleared because they score below {prefs['clear_below']}: {cleared}")
     waiting = sum(r["status"] == "new" for r in rows)
     if waiting:
         lines.append(f"Still waiting to be scored: {waiting}. Run again to continue.")
@@ -105,12 +149,13 @@ async def dashboard(request: Request, tab: str = ""):
     user = require_user(request)
     row = db.get_profile_row(user["id"])
     prefs = with_defaults(row["prefs"])
-    tabs = match_tabs(user["id"], prefs, row["run_no"])
+    top = top_of_each(user["id"], prefs)
+    tabs = match_tabs(user["id"], prefs, row["run_no"], top)
     if tab not in {t["key"] for t in tabs}:
         tab = "all" if tabs else ""
     limit = ALL_TAB_JOBS if tab == "all" else int(prefs.get("portal_top_jobs") or 15)
     portals = portal_context(request, user["id"])
-    jobs = top_matches(user["id"], tab, row["run_no"], limit)
+    jobs = top_matches(user["id"], tab, row["run_no"], limit, top)
     ai = await llm.service(user["id"]).status()
     can_search = bool(prefs["portals"] and prefs["portal_risk_ack"])
     now = datetime.now()
@@ -126,7 +171,7 @@ async def dashboard(request: Request, tab: str = ""):
         {"done": row["run_no"] > 0, "title": "Run your first search", "text": "Press Run once at the top of this page."},
     ]
     return render(request, "dashboard/dashboard.html", tabs=tabs, tab=tab, run_no=row["run_no"], ai=ai,
-                  jobs=jobs, steps=steps,
+                  jobs=jobs, steps=steps, top_score=max(TOP_TAB_SCORE, prefs["min_match_score"]),
                   week=week_progress(user["id"], prefs["weekly_goal"]), tip=TIPS[now.toordinal() % len(TIPS)],
                   greeting="Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 17 else "Good evening",
                   next_job=db.one("SELECT id, title, company, score FROM jobs WHERE user_id=? AND status IN ('ready','matched') "

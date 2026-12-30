@@ -130,11 +130,15 @@ CREATE TABLE IF NOT EXISTS found_companies (
 # Columns added after the first release, so existing databases are upgraded in place.
 ADDED_COLUMNS = {
     "users": {"photo": "TEXT"},
-    "profiles": {"run_no": "INTEGER NOT NULL DEFAULT 0"},
+    "profiles": {"run_no": "INTEGER NOT NULL DEFAULT 0", "lookups_day": "TEXT", "lookups_forgotten": "INTEGER NOT NULL DEFAULT 0"},
     "jobs": {"first_run": "INTEGER", "last_run": "INTEGER", "seen_count": "INTEGER NOT NULL DEFAULT 1",
-             "duplicate_of": "INTEGER", "contacts_json": "TEXT", "contacts_at": "TEXT"},
+             "duplicate_of": "INTEGER", "contacts_json": "TEXT", "contacts_at": "TEXT",
+             "review_run": "INTEGER", "kept": "INTEGER NOT NULL DEFAULT 0"},
     "portal_status": {"browser": "TEXT"},
 }
+
+# The run in which a job came up for review. It can be later than the run that found it, because scoring may wait.
+REVIEW_RUN = "COALESCE(review_run, first_run, 0)"
 
 with _lock:
     _conn.executescript(SCHEMA)

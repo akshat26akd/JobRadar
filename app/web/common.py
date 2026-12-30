@@ -42,7 +42,7 @@ templates.env.filters["gmail_draft"] = lambda kit: (
 STATUS_LABELS = {
     "ready": "Ready to apply", "matched": "Matched", "applied": "Applied", "interview": "Interview",
     "offer": "Offer", "rejected": "Rejected", "low": "Low match", "skipped": "Skipped", "new": "Unscored",
-    "filtered": "Filtered out", "duplicate": "Same job, listed twice",
+    "filtered": "Filtered out", "cleared": "Cleared", "duplicate": "Same job, listed twice",
 }
 TEMPLATE_USED = "Gemini isn't available right now, so this is a basic template. You can rewrite it later."
 APPLIED_STATUSES = ("applied", "interview", "offer", "rejected")

@@ -205,9 +205,22 @@ def _known_colleagues(user_id: int, job: dict) -> list[dict]:
 
 
 def _lookups_left(user_id: int) -> int:
-    midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
-    rows = db.query("SELECT contacts_json FROM jobs WHERE user_id=? AND contacts_at >= ?", (user_id, midnight.isoformat()))
-    return MAX_LOOKUPS_PER_DAY - sum(not saved(r).get("reused") for r in rows)
+    midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = db.query("SELECT contacts_json FROM jobs WHERE user_id=? AND contacts_at >= ?",
+                    (user_id, midnight.astimezone(timezone.utc).isoformat()))
+    row = db.get_profile_row(user_id)
+    forgotten = row["lookups_forgotten"] if row["lookups_day"] == str(midnight.date()) else 0
+    return MAX_LOOKUPS_PER_DAY - forgotten - sum(not saved(r).get("reused") for r in rows)
+
+
+def deleting_jobs(user_id: int, delete: Callable[[], None]) -> None:
+    """Runs `delete` without giving back today's lookups, which are counted from the saved jobs."""
+    left = _lookups_left(user_id)
+    delete()
+    today, row = str(datetime.now().date()), db.get_profile_row(user_id)
+    before = row["lookups_forgotten"] if row["lookups_day"] == today else 0
+    db.execute("UPDATE profiles SET lookups_day=?, lookups_forgotten=? WHERE user_id=?",
+               (today, before + _lookups_left(user_id) - left, user_id))
 
 
 def _check(user_id: int, prefs: dict) -> None:

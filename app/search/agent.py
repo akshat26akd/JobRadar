@@ -206,8 +206,14 @@ async def run_cycle(user_id: int) -> dict[str, int]:
             status = "matched" if score >= threshold else "low"
             stats["scored"] += 1
             stats["matched"] += int(status == "matched")
-            db.execute("UPDATE jobs SET score=?, score_reason=?, missing_skills=?, status=?, updated_at=? WHERE id=?",
-                       (score, reason, json.dumps(missing), status, db.now(), job["id"]))
+            db.execute("UPDATE jobs SET score=?, score_reason=?, missing_skills=?, status=?, updated_at=?, "
+                       "review_run=COALESCE(review_run, ?) WHERE id=?",
+                       (score, reason, json.dumps(missing), status, db.now(), run_no if status == "matched" else None, job["id"]))
+
+    if stats["fetched"]:  # after a run that found nothing, the last results stay
+        cleared = clear_older(user_id, int(prefs["clear_below"]), run_no)
+        if cleared:
+            emit(f"Older jobs below {prefs['clear_below']} cleared from your review list: {cleared}")
 
     if prefs.get("auto_contacts"):
         st.step = 3
@@ -257,6 +263,17 @@ async def run_cycle(user_id: int) -> dict[str, int]:
          f"{max(0, db.llm_calls_today(user_id) - ai_before)} AI requests used "
          f"({gemini.tokens_read - read_before:,} tokens read, {gemini.tokens_written - written_before:,} written)")
     return stats
+
+
+def clear_older(user_id: int, below: int, run_no: int) -> int:
+    """Take jobs with a modest score off the review list once a newer run is there. 0 turns this off.
+
+    They are kept as 'cleared', because a deleted job would be found, scored and shown as new again. Jobs the user restored,
+    wrote a letter for or made notes on stay.
+    """
+    return db.execute("UPDATE jobs SET status='cleared', updated_at=? WHERE user_id=? AND status IN ('ready','matched') "
+                      f"AND COALESCE(score, 0) < ? AND kept=0 AND COALESCE(notes, '')='' AND {db.REVIEW_RUN} < ?",
+                      (db.now(), user_id, below, run_no))
 
 
 def hide_duplicates(user_id: int) -> None:

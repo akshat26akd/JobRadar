@@ -103,6 +103,25 @@ def same_job(a: dict, b: dict) -> bool:
     return not ca or not cb or bool(ca & cb)
 
 
+_SPELLINGS = {"sr": "senior", "jr": "junior", "engg": "engineer", "engineering": "engineer"}
+_NOT_IN_TITLE = {"and", "of", "for", "the", "in", "at", "remote", "hybrid", "onsite", "wfh", "hiring", "urgent", "immediate", "joiner", "joiners"}
+
+
+def nearly_same_job(a: dict, b: dict) -> bool:
+    """Like same_job, but 'Sr. DevOps Engineer - Pune' and 'Senior DevOps Engineer' count as one."""
+    def words(job: dict) -> set[str]:
+        title = (job.get("title") or "").lower()
+        for place in INDIAN_PLACES:
+            title = re.sub(rf"\b{place}\b", " ", title)
+        return {_SPELLINGS.get(w, w) for w in re.findall(r"[a-z0-9+#]+", title)} - _NOT_IN_TITLE
+
+    company = company_key(a.get("company") or "")
+    if not company or company != company_key(b.get("company") or "") or not words(a) or words(a) != words(b):
+        return False
+    ca, cb = cities(a), cities(b)
+    return not ca or not cb or bool(ca & cb)
+
+
 def location_ok(job: dict, prefs: dict) -> bool:
     loc = (job.get("location") or "").lower()
     title = (job.get("title") or "").lower()

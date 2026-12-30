@@ -30,14 +30,14 @@
   <p class="muted">You log in on the portal's real page in your own browser, so {{ app_name }} never sees your password. It only
     reads job listings in India and, on LinkedIn, who works at the company. It never applies, messages or changes your account.</p>
   {% set portals_back = '/settings#portals' %}{% set portal_toggles = true %}{% include "settings/portals.html" %}
-  <div class="more stack"><b>Company sites: {{ company_names | length }} companies</b>
-    <div class="wall">{% for name in company_names %}<span>{{ logos.company(name) }}{{ name }}</span>{% endfor %}</div>
-    {% if added_companies %}<p class="small" style="margin:0"><b>Added by {{ app_name }}: {{ added_companies | length }}</b></p>
-    <div class="wall">{% for name in added_companies %}<span>{{ logos.company(name) }}{{ name }}</span>{% endfor %}</div>{% endif %}
-    <p class="muted small" style="margin:0">Their own career pages are searched for your job titles, in India only. About 60 of them share a system that
+  <details class="more names"><summary>Company sites: {{ company_names | length + added_companies | length }} companies
+      {%- if added_companies %} <span class="muted small">({{ added_companies | length }} added by {{ app_name }})</span>{% endif %}</summary>
+    <p class="small">{{ company_names | join(', ') }}</p>
+    {% if added_companies %}<p class="small"><b>Added by {{ app_name }}:</b> {{ added_companies | join(', ') }}</p>{% endif %}
+    <p class="muted small">Their own career pages are searched for your job titles, in India only. About 60 of them share a system that
       allows few searches, so those take turns and each is searched about once in 7 runs. To leave a company out, add it to
       the companies to skip in <a href="#preferences">Job preferences</a>.</p>
-  </div>
+  </details>
   <form method="post" action="/settings/portals" class="stack" id="portal-form" data-autosave>
     <div class="flash error" id="searching-off" style="margin:1rem 0 0" {{ 'hidden' if prefs.portals and prefs.portal_risk_ack }}><b>Searching is off.</b> Turn on at least one portal above, then read and tick the box below.</div>
     <label class="inline ack"><input type="checkbox" name="portal_risk_ack" {{ 'checked' if prefs.portal_risk_ack }}>
@@ -121,6 +121,11 @@
     </div>
     <div class="row-end"><button>Change password</button></div>
   </form>
+  <hr>
+  <h2>Clear job data</h2>
+  <p class="muted">Deletes the jobs JobRadar has collected, so you can start fresh. Your settings, resume and portal logins stay. You see what
+    will be deleted and confirm it on the next page.</p>
+  <a class="button danger" href="/settings/clear-jobs">Clear job data…</a>
   <hr>
   <h2>Delete account</h2>
   <p class="muted">Deletes your profile, resume, portal logins and all jobs from this computer. This can't be undone.</p>

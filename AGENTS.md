@@ -1,7 +1,7 @@
 # JobRadar: context for AI assistants
 
 Read this first, then `README.md` (features, limits, setup, file layout). This file holds what the README doesn't: decisions,
-reasons, portal quirks and open items. Last updated 27 Dec 2026. Update it when something here changes.
+reasons, portal quirks and open items. Last updated 30 Dec 2026. Update it when something here changes.
 
 ## What it is
 
@@ -49,11 +49,21 @@ the old `jobhunt.db` once; keep that, or installs that weren't updated yet lose 
 * Real logos (27 Dec 2026, `app/web/logos.py`, macros in `shared/logos.html`). They are fetched from each site into `data/logos` and never
   committed, because they are other companies' trademarks. Only addresses in that file are used, and each logo was checked by eye: do the
   same before adding one, since a wrong logo is worse than a letter. Many sites refuse a request without an `Accept` header.
-* All settings stay visible on one page: no tabs or folded sections. Settings save by themselves: a form with `data-autosave` is sent by
+* All settings stay visible on one page: no tabs or folded sections. Only the list of company names is folded, as plain text (30 Dec 2026).
+  Settings save by themselves: a form with `data-autosave` is sent by
   `app.js` with an `X-Autosave` header, and its route answers with `saved(...)` from `app/web/common.py`. Passwords are sent only when finished,
-  and the API key, resume, password change and delete account keep their buttons.
+  and the API key, resume, password change, clear job data and delete account keep their buttons.
 * The dashboard motivates with facts only: weekly goal, applications per day, the best open job and a short celebration. No invented
   numbers or pressure.
+* **Top 25** tab (30 Dec 2026, `top_of_each` in `app/web/dashboard.py`): the portals take turns, so each gives about 5 jobs; others fill the
+  places a portal leaves free. Only scores from `TOP_TAB_SCORE` (75). `matching.nearly_same_job` hides copies with a slightly different title.
+* Smaller review list (30 Dec 2026): after each run, jobs from earlier runs scoring below `clear_below` (85) get `status='cleared'`
+  (`agent.clear_older`). They aren't deleted, because a deleted job would be found, scored and marked New again. New jobs stay until the next
+  run. Jobs with `kept=1` (restored, or a letter written by button) or notes stay too.
+* **New** tab, and a dropdown instead of the tabs on phones (30 Dec 2026). New means `db.REVIEW_RUN`: the run that put the job on the review
+  list. That can be later than `first_run`, because some jobs are only scored in a later run.
+* **Clear job data** (30 Dec 2026, `/settings/clear-jobs`) always has a second page to confirm, and keeps applications unless he ticks them.
+  `contacts.deleting_jobs` makes sure this doesn't give back the day's LinkedIn lookups.
 * The dashboard has an **All** tab and no activity list (that is now `/run-log`). AI settings are a section of Settings, with no
   tab of their own (27 Dec 2026).
 * Ask before stopping or restarting his running server.
@@ -77,7 +87,7 @@ templates are in folders with the same names. Keep new code in the folder of its
    portal's search without opening jobs, but everything found is saved, also when he presses Stop.
 2. `matching.passes_filters` removes misfits, and `hide_duplicates` hides the same job found twice (`status='duplicate'`).
 3. `matching.llm_score_batch` scores the best new jobs. Without a readable description a score can't go above 74
-   (`TITLE_ONLY_MAX`).
+   (`TITLE_ONLY_MAX`). Then `clear_older` takes older jobs with a modest score off the review list, if the run found any jobs.
 4. `contacts.find_for_run` looks up people for all jobs to review without contacts (`jobs.contacts_json`).
 5. `agent.write(writer.MESSAGES, ...)` writes LinkedIn messages for jobs with someone to message, except those without a readable
    description. Only the kinds those contacts need are written. The buttons use the same function, with `writer.LETTER` for the cover
@@ -93,8 +103,8 @@ even after the fallback, those jobs get their keyword score instead.
 
 ## Gemini
 
-* `app/ai/models.py` is the one place for models: limits, ratings, spacing, thinking level and batch sizes. When you change it,
-  also update the table in `README.md`.
+* `app/ai/models.py` is the one place for models: limits, spacing, thinking level and batch sizes. When you change it, also update the
+  table in `README.md`, the only place with the ratings. He wants the model choice in Settings short: one row per model (30 Dec 2026).
 * `llm.ask_json` returns `(data, model_used)`. If the chosen model is used up, busy, missing or returns bad JSON, it falls back
   to the base model (`JOBRADAR_GEMINI_MODEL`, default Flash Lite).
 * A used-up daily limit is recognised by `PerDay` in the error's `quotaId`. The app counts the day in UTC-8 (`db.quota_day`),

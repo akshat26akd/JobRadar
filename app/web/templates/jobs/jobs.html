@@ -11,7 +11,7 @@
 </div>
 <nav class="tabs" aria-label="Filter by status">
   <a href="/jobs?status=active" {% if current == 'active' %}class="on" aria-current="true"{% endif %}>To review <span class="count">{{ counts.get('ready', 0) + counts.get('matched', 0) }}</span></a>
-  {% for s in ['applied', 'interview', 'offer', 'rejected', 'low', 'skipped', 'new', 'duplicate', 'filtered'] %}
+  {% for s in ['applied', 'interview', 'offer', 'rejected', 'low', 'cleared', 'skipped', 'new', 'duplicate', 'filtered'] %}
   {% if counts.get(s) or current == s %}<a href="/jobs?status={{ s }}" {% if current == s %}class="on" aria-current="true"{% endif %}>{{ status_labels[s] }} <span class="count">{{ counts.get(s, 0) }}</span></a>{% endif %}
   {% endfor %}
   <a href="/jobs?status=all" {% if current == 'all' %}class="on" aria-current="true"{% endif %}>All</a>
@@ -25,10 +25,10 @@
     <div class="grow"><a href="/jobs/{{ j.id }}"><b>{{ j.title }}</b></a>
       <p class="muted small">{{ j.company }}{% if j.location %} · {{ j.location }}{% endif %} · {{ logos.site(j.source) }}{{ platforms[j.source].label if j.source in platforms else j.source }} · {{ (j.posted_at or j.found_at) | day }}</p></div>
     <span class="pill {{ j.status }}">{{ status_labels[j.status] }}</span>
-    {% if j.status in ['ready', 'matched', 'low', 'skipped'] %}
+    {% if j.status in ['ready', 'matched', 'low', 'skipped', 'cleared'] %}
     <form method="post" action="/jobs/{{ j.id }}/status">
-      <input type="hidden" name="status" value="{{ 'matched' if j.status == 'skipped' else 'skipped' }}"><input type="hidden" name="next_url" value="/jobs?status={{ current }}">
-      <button class="link small">{{ 'Restore' if j.status == 'skipped' else 'Skip' }}</button>
+      <input type="hidden" name="status" value="{{ 'matched' if j.status in ['skipped', 'cleared'] else 'skipped' }}"><input type="hidden" name="next_url" value="/jobs?status={{ current }}">
+      <button class="link small">{{ 'Restore' if j.status in ['skipped', 'cleared'] else 'Skip' }}</button>
     </form>
     {% endif %}
   </li>

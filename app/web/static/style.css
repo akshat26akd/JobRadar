@@ -138,7 +138,7 @@ button.primary, .button.primary { background: var(--brand); border-color: var(--
 button.primary:hover, .button.primary:hover { background: var(--brand-hover); translate: 0 -1px; box-shadow: 0 5px 14px color-mix(in srgb, var(--brand) 30%, transparent); }
 button.success { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
 button.success:hover { border-color: var(--ok); translate: 0 -1px; }
-button.danger { border-color: var(--bad); color: var(--bad); }
+button.danger, .button.danger { border-color: var(--bad); color: var(--bad); }
 button.big { padding: .75rem 1.6rem; font-size: 1.05rem; }
 .small-btn { padding: .3rem .75rem; font-size: .875rem; }
 button.link { background: none; border: 0; padding: .2rem 0; color: var(--brand); }
@@ -232,6 +232,8 @@ a.stat:hover { border-color: var(--a); text-decoration: none; translate: 0 -2px;
 .tabs a { padding: .4rem .9rem; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: .92rem; font-weight: 600; color: var(--ink); }
 .tabs a:hover { border-color: var(--brand); text-decoration: none; }
 .tabs a.on { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.tab-picker { display: none; margin-bottom: 1rem; }
+.tab-picker select { width: 100%; font-weight: 600; }
 .count { opacity: .8; font-weight: 400; margin-left: .15rem; }
 .dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: #f59e0b; margin-left: .35rem; vertical-align: middle; }
 
@@ -267,7 +269,8 @@ a.stat:hover { border-color: var(--a); text-decoration: none; translate: 0 -2px;
 
 details summary { cursor: pointer; font-weight: 600; }
 .more { border: 1px solid var(--line); border-radius: 12px; padding: .75rem 1rem; }
-div.more { margin-bottom: 1.1rem; }
+.more.names { margin-bottom: 1.1rem; }
+.more.names p { margin: 0 0 .6rem; }
 .more[open] summary { margin-bottom: 1rem; }
 .kit { margin-top: .8rem; }
 .kit summary { color: var(--brand); }
@@ -311,22 +314,14 @@ pre.desc { max-height: 560px; overflow: auto; }
 .side a.on { background: var(--brand-soft); color: var(--brand); }
 .settings h3 { margin: .5rem 0 0; padding-top: 1.1rem; border-top: 1px solid var(--line); font-size: 1.05rem; }
 .footnote { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: .45rem .8rem; font-size: .87rem; }
-.wall span:not(.badge) { display: flex; align-items: center; gap: .5rem; min-width: 0; }
-.wall .badge { width: 1.7rem; height: 1.7rem; border-radius: 8px; font-size: .8rem; }
 .howto { padding-left: 1.2rem; }
 .howto li { margin-bottom: .4rem; }
 progress { display: block; width: 100%; height: .7rem; margin-top: .4rem; accent-color: var(--brand); }
 .foot { margin: 1.2rem 0 0; }
 .photo-row { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; }
-.model { border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem; margin-bottom: .9rem; }
-.model:has(input:checked) { border-color: var(--brand); background: linear-gradient(140deg, var(--brand-soft), transparent 55%); }
-.model h3 { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .7rem; margin: 0 0 .3rem; }
-.model p { margin: 0 0 .7rem; }
-.model dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: .6rem 1rem; margin: 0 0 .9rem; }
-.model dt { color: var(--muted); font-size: .82rem; }
-.model dd { margin: 0; font-weight: 700; }
-.model .checks + p { margin: .7rem 0 0; }
+.model { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .4rem 1.2rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.model-name b, .model-name span { display: block; }
+.model .toggle span { padding: .3rem .8rem; font-size: .9rem; }
 
 @media (max-width: 960px) {
   .layout, .settings { grid-template-columns: minmax(0, 1fr); }
@@ -336,8 +331,12 @@ progress { display: block; width: 100%; height: .7rem; margin-top: .4rem; accent
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
+  .model { grid-template-columns: minmax(0, 1fr) auto; }
+  .model .checks { grid-column: 2; grid-row: 1 / 3; }
   .hero { padding: 1.4rem; }
   .hero-art { display: none; }
+  #matches .tabs { display: none; }
+  .tab-picker { display: block; }
 }
 @media (max-width: 520px) {
   .match-head { flex-wrap: wrap; }

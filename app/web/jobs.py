@@ -54,6 +54,7 @@ async def job_kit(request: Request, job_id: int, next_url: str = Form("")):
     row = db.get_profile_row(user["id"])
     kits = await agent.write(writer.LETTER, user["id"], [job], row["profile"], with_defaults(row["prefs"]),
                              row.get("resume_text") or "")
+    db.execute("UPDATE jobs SET kept=1 WHERE id=?", (job_id,))
     if kits[job_id]["generated_by"] != "gemini":
         flash(request, TEMPLATE_USED, "info")
     return RedirectResponse(local_path(next_url, f"/jobs/{job_id}"), status_code=303)
@@ -98,8 +99,9 @@ async def job_status(request: Request, job_id: int, status: str = Form(...), nex
     if status not in MANUAL_STATUSES:
         raise HTTPException(400, "Invalid status")
     applied = ", applied_at=COALESCE(applied_at, ?)" if status == "applied" else ""
+    kept = ", kept=1" if status in ("matched", "ready") else ""  # brought back by hand, so no run clears it again
     args = [status, db.now()] + ([db.now()] if applied else []) + [job_id]
-    db.execute(f"UPDATE jobs SET status=?, updated_at=?{applied} WHERE id=?", args)
+    db.execute(f"UPDATE jobs SET status=?, updated_at=?{applied}{kept} WHERE id=?", args)
     if status == "applied" and before not in APPLIED_STATUSES:
         week = week_progress(user["id"], with_defaults(db.get_profile_row(user["id"])["prefs"])["weekly_goal"])
         flash(request, f"Application number {week['total']} sent! {week['text']}", "celebrate")

@@ -25,7 +25,7 @@ async def settings(request: Request):
     prefs = with_defaults(row["prefs"])
     return render(request, "settings/settings.html", profile=row["profile"], prefs=prefs,
                   ai=await llm.service(uid).status(), has_key=security.has_secret(uid, llm.SECRET_KEY),
-                  models=models.MODELS.values(), base=models.BASE, best=models.BEST_FOR_LETTERS, ratings_checked=models.RATINGS_CHECKED,
+                  models=models.MODELS.values(), base=models.BASE, best=models.BEST_FOR_LETTERS,
                   used=db.model_calls_today(uid), calls_today=db.llm_calls_today(uid), budget=prefs["max_llm_calls_per_day"],
                   resume_filename=row["resume_filename"],
                   has_gmail=security.has_secret(uid, "gmail_app_password"),
@@ -56,8 +56,9 @@ async def settings_rescore(request: Request):
     user = require_user(request)
     names = list(browser.PLATFORMS)
     n = db.execute("UPDATE jobs SET status='new', heuristic_score=NULL, score=NULL, score_reason=NULL, "
-                   "duplicate_of=NULL WHERE user_id=? "
-                   f"AND status IN ('new','filtered','low','matched','duplicate') AND source IN ({','.join('?' * len(names))})",
+                   f"duplicate_of=NULL, review_run=CASE WHEN status IN ('matched','cleared') THEN {db.REVIEW_RUN} ELSE review_run END "
+                   "WHERE user_id=? "
+                   f"AND status IN ('new','filtered','low','matched','duplicate','cleared') AND source IN ({','.join('?' * len(names))})",
                    (user["id"], *names))
     limit = with_defaults(db.get_profile_row(user["id"])["prefs"])["portal_top_jobs"]
     flash(request, f"{n} jobs will be checked again, up to {limit} per portal on each run.", "success")

@@ -24,24 +24,27 @@ The AI is **Google Gemini**, used with your own free API key. A Google AI Pro su
 
 1. Start `start.bat` and press **Run once**. There is no timer; it searches only when you press it.
 2. Look through **Your best matches**. **All** shows the 30 best open jobs from every portal, and each portal has its own tab.
-   Jobs are marked **New** or **Already listed**.
+   **New** shows the jobs that the latest run added to your list.
+   **Top 25** shows the best jobs of every portal together, about 5 from each, with a score of at least 75 and each job only once.
+   Jobs are marked **New** or **Already listed**. On a phone, a dropdown replaces the tabs.
+   Older jobs scoring below 85 leave the list after each run. They stay under **Jobs ? Cleared**, where **Restore** brings one back for good.
 3. Open **Who to contact** and the LinkedIn messages. If you need a cover letter or email, press **Write cover letter and email** on
    that job. Read everything before you send it. If the AI gets a text wrong, that job gets a basic template instead.
 4. Press **Apply**, then **Mark as applied**. **This week** on the dashboard counts your applications against your weekly goal.
 
 The slider at the top switches between the light and dark theme.
 
-Portals and well-known companies show their real logos. JobRadar gets each logo once from the company's own site, which takes about a
-minute the first time you open Settings, and keeps it in `data/logos`. Other companies show a coloured letter. Logos belong to their owners.
+Portals and well-known companies show their real logos. JobRadar gets each logo once from the company's own site, the first
+time it is needed, and keeps it in `data/logos`. Other companies show a coloured letter. Logos belong to their owners.
 
 | Where | What you can change |
 |---|---|
-| Settings → Gemini AI | Gemini key, models, minimum score, LinkedIn messages on or off, daily request limit |
+| Settings → Gemini AI | Gemini key, models, minimum score, the score below which older jobs are cleared (0 turns it off), LinkedIn messages on or off, daily request limit |
 | Settings → Job preferences | Job titles, cities, work mode, salary, notice period, filters, weekly goal |
 | Settings → Job portals | Portals to search, jobs to read per portal (15), automatic contacts and new companies on or off |
 | Settings → Resume, Profile | Resume, skills, achievements |
 | Settings → Gmail updates | Moves applications to Interview, Offer or Rejected based on your email (optional) |
-| Settings → Account | Name (signs your letters), photo, password, delete account |
+| Settings → Account | Name (signs your letters), photo, password, clear job data, delete account |
 
 | Problem | What to do |
 |---|---|
@@ -60,6 +63,10 @@ minute the first time you open Settings, and keeps it in `data/logos`. Other com
 **Moving to another computer:** copy the folder without `.venv`. If you bring `data`, enter your Gemini key and Gmail app password
 again and reconnect the portals, because Windows encrypts them for one computer only.
 
+**Starting fresh:** **Settings ? Account ? Clear job data** deletes all found jobs with their scores, contacts, messages, letters and notes, and
+the run log. A second page asks you to confirm. Applications are kept unless you tick them too. Your account, resume, settings and
+portal logins stay. The next run may find some of the same jobs and score them again.
+
 **Saving the code on GitHub:** use a **private** repository. Before each commit, run `git status` and make sure `data/` isn't listed.
 
 ## What happens in each run
@@ -71,6 +78,7 @@ again and reconnect the portals, because Windows encrypts them for one computer 
 | Read | Everything found is compared, and the best 15 per portal are opened and read. Up to 10 more replace ones that don't fit | none |
 | Duplicates | The same job on several portals is shown once, with links to the others | none |
 | Score | New jobs get 0-100 with a reason and missing skills, 12 per request | up to 9 with everything ticked |
+| Clear old jobs | Jobs from earlier runs scoring below 85 leave your review list, unless you restored them, made notes or wrote a letter for them | none |
 | Contacts | People to contact for all jobs to review, best first, up to 15 lookups a day. The others follow on the next days | none |
 | LinkedIn messages | Invitation and message for each job with a contact, up to 10 jobs per request | 1 or 2 |
 | Gmail (optional) | Reads recent emails and updates your applications | none |
