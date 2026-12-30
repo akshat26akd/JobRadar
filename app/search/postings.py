@@ -52,7 +52,7 @@ def relative_to_iso(text: str) -> str | None:
 
 def make_job(**kw) -> dict[str, Any]:
     job = {"source": "", "external_id": "", "company": "", "title": "", "location": "", "remote": False,
-           "url": "", "apply_url": "", "description": "", "posted_at": None, "salary": ""}
+           "url": "", "apply_url": "", "description": "", "posted_at": None, "salary": "", "recommended": False}
     job.update(kw)
     job["external_id"] = str(job["external_id"])
     job["description"] = (job["description"] or "")[:8000]

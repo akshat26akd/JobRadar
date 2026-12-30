@@ -5,6 +5,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from ..ai import llm, models
+from ..ai.providers import PROVIDERS
 from ..candidate.profile import profile_from_form
 from ..core import db, security
 from ..core.prefs import from_form, with_defaults
@@ -24,8 +25,9 @@ async def settings(request: Request):
     uid = user["id"]
     prefs = with_defaults(row["prefs"])
     return render(request, "settings/settings.html", profile=row["profile"], prefs=prefs,
-                  ai=await llm.service(uid).status(), has_key=security.has_secret(uid, llm.SECRET_KEY),
-                  models=models.MODELS.values(), base=models.BASE, best=models.BEST_FOR_LETTERS,
+                  ai=await llm.service(uid).status(), companies=llm.service(uid).companies(),
+                  score_model=models.get(prefs["score_model"]), letter_model=models.get(prefs["letter_model"]),
+                  base=models.get(models.BASE), best=models.get(models.BEST_FOR_LETTERS),
                   used=db.model_calls_today(uid), calls_today=db.llm_calls_today(uid), budget=prefs["max_llm_calls_per_day"],
                   resume_filename=row["resume_filename"],
                   has_gmail=security.has_secret(uid, "gmail_app_password"),
@@ -70,7 +72,7 @@ async def settings_resume(request: Request, resume: UploadFile = File(...)):
     user = require_user(request)
     try:
         method = await save_resume(user["id"], resume)
-        flash(request, f"Resume updated ({'AI' if method == 'gemini' else 'basic'} parsing). Review your profile.",
+        flash(request, f"Resume updated ({'AI' if method == 'ai' else 'basic'} parsing). Review your profile.",
               "success")
     except ValueError as exc:
         flash(request, str(exc), "error")
@@ -162,32 +164,38 @@ async def portal_disconnect(request: Request, platform: str, next_url: str = For
 
 
 @router.post("/settings/ai/key")
-async def ai_key(request: Request, key: str = Form(...), next_url: str = Form("")):
+async def ai_key(request: Request, key: str = Form(...), provider: str = Form("gemini"), next_url: str = Form("")):
     user = require_user(request, onboarded=False)
+    if provider not in PROVIDERS:
+        raise HTTPException(404)
+    company = PROVIDERS[provider]
     back = RedirectResponse(local_path(next_url, "/settings#ai"), status_code=303)
     key = key.strip()
     if not re.fullmatch(r"[\x21-\x7e]{10,500}", key):
-        flash(request, "That doesn't look like an API key. Copy the whole key from Google AI Studio.", "error")
+        flash(request, f"That doesn't look like an API key. Copy the whole key from {company.company}'s page.", "error")
         return back
     try:
-        warning = await llm.service(user["id"]).connect(key)
+        warning = await llm.service(user["id"]).connect(provider, key)
     except llm.InvalidKey as exc:
         flash(request, f"{exc} The key was not saved. If you just created it, wait a minute and try again.", "error")
         return back
     if warning:
-        flash(request, f"Key saved, but it couldn't be checked yet: {warning}", "info")
-    else:
-        flash(request, "Gemini connected", "success")
-        db.log_event(user["id"], "Connected Google Gemini")
+        flash(request, f"Key saved, but it couldn't be checked yet: {warning}. If no {company.label} models show up below, save the key again.", "info")
+        return back
+    prefs = with_defaults(db.get_profile_row(user["id"])["prefs"])
+    chosen = {models.get(prefs[k]).provider for k in ("score_model", "letter_model")}
+    flash(request, f"{company.label} connected" + ("" if provider in chosen else ". Choose where to use it under \"Choose your AI models\"."), "success")
+    db.log_event(user["id"], f"Connected {company.label}")
     return back
 
 
 @router.post("/settings/ai/models")
 async def ai_models(request: Request, score_model: str = Form(...), letter_model: str = Form(...)):
     user = require_user(request)
-    if score_model not in models.MODELS or letter_model not in models.MODELS:
-        raise HTTPException(400, "Unknown model")
     prefs = with_defaults(db.get_profile_row(user["id"])["prefs"])
+    offered = {m.id for c in llm.service(user["id"]).companies() if c["has_key"] or c["free"] for m in c["models"]}
+    if not {score_model, letter_model} <= offered | {prefs["score_model"], prefs["letter_model"]}:
+        raise HTTPException(400, "Unknown model")
     prefs.update(score_model=score_model, letter_model=letter_model)
     db.save_prefs(user["id"], prefs)
     return saved(request, "/settings#ai", f"Saved. {models.get(score_model).label} scores jobs and "
@@ -203,8 +211,16 @@ async def ai_settings(request: Request):
 
 
 @router.post("/settings/ai/disconnect")
-async def ai_disconnect(request: Request):
+async def ai_disconnect(request: Request, provider: str = Form("gemini")):
     user = require_user(request)
-    llm.service(user["id"]).disconnect()
-    flash(request, "Gemini API key removed from this app", "success")
+    if provider not in PROVIDERS:
+        raise HTTPException(404)
+    llm.service(user["id"]).disconnect(provider)
+    prefs = with_defaults(db.get_profile_row(user["id"])["prefs"])
+    if provider != "gemini":
+        for name, default in (("score_model", models.BASE), ("letter_model", models.BEST_FOR_LETTERS)):
+            if models.get(prefs[name]).provider == provider:
+                prefs[name] = default
+        db.save_prefs(user["id"], prefs)
+    flash(request, f"{PROVIDERS[provider].label} API key removed from this app", "success")
     return RedirectResponse("/settings#ai", status_code=303)

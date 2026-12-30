@@ -150,7 +150,7 @@ const logos = [...document.querySelectorAll("img[data-logo]")];
 if (logos.length) {
   let left = 25;
   const look = async () => {
-    const waiting = logos.filter((img) => !img.src);
+    const waiting = logos.filter((img) => !img.src && !img.closest(".names:not([open])")); // the long list only once it is opened
     if (!waiting.length) return;
     try {
       const keys = [...new Set(waiting.map((img) => img.dataset.logo))];
@@ -165,7 +165,16 @@ if (logos.length) {
     } catch (e) { /* the letters are fine */ }
   };
   look();
+  document.querySelector(".names")?.addEventListener("toggle", (event) => {
+    if (event.target.open) { left = 60; look(); }
+  });
 }
+
+// The logo next to a list of AI models follows the choice.
+document.querySelectorAll("#ai-models select").forEach((select) => select.addEventListener("change", () => {
+  const chosen = select.selectedOptions[0].parentElement.dataset.ai;
+  select.parentElement.querySelectorAll("span[data-ai]").forEach((logo) => (logo.hidden = logo.dataset.ai !== chosen));
+}));
 
 // A small celebration after an application, interview or offer.
 const party = document.querySelector(".flash.celebrate");

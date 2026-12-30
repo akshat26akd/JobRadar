@@ -2,4 +2,5 @@
 {% macro picture(key) %}{% if key %}<img data-logo="{{ key }}" alt="" hidden>{% endif %}{% endmacro %}
 {% macro company(name) %}<span class="badge c{{ name | tint }}" aria-hidden="true">{{ (name or '?')[0] | upper }}{{ picture(name | logo_key) }}</span>{% endmacro %}
 {% macro mark(key) %}<img class="mark" data-logo="{{ key }}" alt="" hidden>{% endmacro %}
+{% macro ai(key, company) %}{{ mark('gemini' if key == 'gemini' else company | logo_key) }}{% endmacro %}
 {% macro site(key) %}{% if key == 'companies' %}<svg class="i mark" aria-hidden="true"><use href="/static/icons.svg#globe"/></svg>{% elif key == 'top' %}<svg class="i mark" aria-hidden="true"><use href="/static/icons.svg#new"/></svg>{% elif key not in ['all', 'new'] %}{{ mark(key) }}{% endif %}{% endmacro %}

@@ -27,19 +27,48 @@ def _words(text: str) -> list[str]:
     return [w for w in re.split(r"[^a-z0-9+#.]+", text.lower()) if w]
 
 
+_DEVOPS = re.compile(r"\bdev[\s-]*op['\u2019]?s\b|\bdevelopment operations\b")
+_DEVSECOPS = re.compile(r"\bdev[\s-]*sec[\s-]*ops\b")
+_SRE = re.compile(r"\bsre\b|\bsite reliability\b")
+
+
+def _spelled_out(title: str) -> str:
+    """The title in small letters, with every usual name of DevOps and SRE work added, so either spelling matches."""
+    text = _DEVOPS.sub("devops", title.lower())
+    if _DEVSECOPS.search(text):
+        text += " devsecops devops"
+    return text + " sre site reliability" if _SRE.search(text) else text
+
+
+def _spellings(phrase: str) -> list[str]:
+    """'Site Reliability Engineer (SRE)' means either name, not both."""
+    parts = [re.sub(r"\([^)]*\)", " ", phrase), *re.findall(r"\(([^)]*)\)", phrase)]
+    return [p for p in (" ".join(_DEVOPS.sub("devops", part.lower()).split()) for part in parts) if p]
+
+
 def title_matches(title: str, phrases: list[str]) -> bool:
-    title_words = set(_words(title))
-    title_l = title.lower()
-    for phrase in phrases:
-        phrase_l = phrase.lower().strip()
-        if not phrase_l:
-            continue
-        if phrase_l in title_l:
+    text = _spelled_out(title)
+    title_words = set(_words(text))
+    for phrase in (s for p in phrases for s in _spellings(p)):
+        if phrase in text:
             return True
-        core = [w for w in _words(phrase_l) if w not in GENERIC_WORDS]
+        core = [w for w in _words(phrase) if w not in GENERIC_WORDS]
         if core and all(w in title_words for w in core):
             return True
     return False
+
+
+SEARCH_TITLES = 6
+
+
+def search_titles(prefs: dict, profile: dict) -> list[str]:
+    """The job titles to search for. One that an earlier title already covers is left out: 'DevOps Engineer' finds 'AWS DevOps Engineer' too."""
+    picked: list[str] = []
+    for role in prefs.get("target_roles") or profile.get("suggested_roles") or []:
+        title = " ".join(re.sub(r"\([^)]*\)", " ", role).split()) or role
+        if not title_matches(title, picked):
+            picked.append(title)
+    return picked[:SEARCH_TITLES]
 
 
 # Titles that don't say what the job is about, such as "SDE II" or "Software Engineer III - Payments".
@@ -49,6 +78,7 @@ _GENERAL_WORDS = {"software", "development", "dev", "developer", "engineer", "en
 _LEVEL_WORDS = {"senior", "sr", "junior", "jr", "lead", "associate", "expert", "specialist", "i", "ii", "iii", "iv", "v", "of", "and", "the"}
 _ENGINEERING = re.compile(r"engineer|developer|devops|\bsre\b|\bsde\b|software|programmer|architect", re.I)
 ENOUGH_SKILLS = 3
+GENERAL_TITLE_SOURCES = {"companies", "linkedin"}
 
 
 def general_title(title: str) -> bool:
@@ -57,6 +87,22 @@ def general_title(title: str) -> bool:
     words = [w for w in re.findall(r"[a-z]+", head.lower()) if w not in _LEVEL_WORDS]
     return bool(words) and all(w in _GENERAL_WORDS for w in words) and bool(
         set(words) & {"engineer", "engineering", "developer", "programmer", "sde", "swe", "mts", "smts", "member"})
+
+
+def text_decides(job: dict, prefs: dict) -> bool:
+    """True if the title isn't one of the wanted ones, but the description may still show a fit.
+
+    Companies post many engineering jobs as "SDE", and LinkedIn recommends jobs with other titles for the same skills.
+    """
+    wanted = _wanted(prefs)
+    if not wanted or title_matches(job.get("title") or "", wanted):
+        return False
+    return bool(job.get("recommended")) or (
+        job.get("source") in GENERAL_TITLE_SOURCES and wants_engineering(prefs) and general_title(job.get("title") or ""))
+
+
+def _wanted(prefs: dict) -> list[str]:
+    return list(prefs.get("target_roles") or []) + list(prefs.get("title_keywords") or [])
 
 
 def wants_engineering(prefs: dict) -> bool:
@@ -217,10 +263,9 @@ def required_years(text: str) -> float | None:
 def passes_filters(job: dict, prefs: dict, profile: dict) -> tuple[bool, str]:
     title = job.get("title") or ""
     title_l = title.lower()
-    phrases = list(prefs.get("target_roles") or []) + list(prefs.get("title_keywords") or [])
-    if phrases and not title_matches(title, phrases):
-        # Companies often post every engineering job as "SDE" on their own site, so there the skills decide.
-        if job.get("source") != "companies" or not wants_engineering(prefs) or not general_title(title):
+    wanted = _wanted(prefs)
+    if wanted and not title_matches(title, wanted):
+        if not text_decides(job, prefs):
             return False, "title"
         if len(skills_named(job, profile)) < min(ENOUGH_SKILLS, max(1, len(profile.get("skills") or []))):
             return False, "general title without enough of your skills"
@@ -256,8 +301,8 @@ def heuristic_score(job: dict, prefs: dict, profile: dict) -> int:
     hits = [s for s in skills if s and _contains_word(text, s)]
     denom = max(6.0, min(15.0, len(skills) * 0.5))
     skill_part = min(1.0, len(hits) / denom) * 60
-    title = (job.get("title") or "").lower()
-    exact = [i for i, p in enumerate(prefs.get("target_roles") or []) if p.lower() in title]
+    title = _spelled_out(job.get("title") or "")
+    exact = [i for i, p in enumerate(prefs.get("target_roles") or []) if any(s in title for s in _spellings(p))]
     title_part = 15 if not exact else 25 if exact[0] == 0 else 22  # the first job title is the one wanted most
     need = required_years(job.get("description") or "")
     have = float(profile.get("years_experience") or 0)
@@ -267,7 +312,8 @@ def heuristic_score(job: dict, prefs: dict, profile: dict) -> int:
         level = -8
     elif have >= 2 and re.search(r"\b(junior|jr|fresher|trainee|graduate|apprentice)\b", title):
         level = -10
-    return max(0, min(100, int(round(skill_part + title_part + exp_part + level + _freshness(job)))))
+    liked = 5 if job.get("recommended") else 0  # LinkedIn already compared it with the user's profile
+    return max(0, min(100, int(round(skill_part + title_part + exp_part + level + liked + _freshness(job)))))
 
 
 def _freshness(job: dict) -> int:

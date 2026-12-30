@@ -1,4 +1,4 @@
-"""Build a structured candidate profile from resume text (Gemini when available, heuristics otherwise)."""
+"""Build a structured candidate profile from resume text (AI when available, heuristics otherwise)."""
 import re
 
 from ..ai import llm
@@ -88,7 +88,7 @@ def resume_name(resume_text: str) -> str:
 
 
 async def build_profile(user_id: int, resume_text: str, account_name: str = "", model: str | None = None) -> tuple[dict, str]:
-    """Returns (profile, method) where method is 'gemini' or 'basic'.
+    """Returns (profile, method) where method is 'ai' or 'basic'.
 
     Name, email, phone and links are read locally and never sent to the AI.
     """
@@ -112,7 +112,7 @@ async def build_profile(user_id: int, resume_text: str, account_name: str = "", 
                     base[key] = [str(x) for x in value]
                 elif isinstance(default, str) and isinstance(value, str):
                     base[key] = value
-            return base, "gemini"
+            return base, "ai"
     except llm.LLMUnavailable:
         pass
     return base, "basic"

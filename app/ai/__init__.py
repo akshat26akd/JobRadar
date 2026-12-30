@@ -1,1 +1,1 @@
-"""Google Gemini: the models and the connection."""
+"""The AI: Google Gemini and the other companies, their models and the connection."""

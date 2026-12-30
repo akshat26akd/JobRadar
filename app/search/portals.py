@@ -8,22 +8,29 @@ import re
 from typing import Callable
 from urllib.parse import quote, quote_plus
 
-from . import browser
+from . import browser, matching
 from ..core import db
 from ..core.config import COUNTRY
 from .postings import html_to_text, make_job, relative_to_iso, slug, to_iso
 
 SPARE_JOBS = 10  # extra jobs that may be opened to replace ones that turn out not to fit
 RESULT_PAGES = 10  # result pages opened per portal and run
+FOR_YOU_PAGES = 2  # of each of LinkedIn's lists for the user
 FULL_TEXT_CHARS = 300
 # A job found before whose full description still has to be read.
 UNREAD = ("status IN ('new','matched','low') AND kit_json IS NULL "
           f"AND LENGTH(COALESCE(description, '')) < {FULL_TEXT_CHARS}")
 REMOTE = "Remote"  # stands in for a city when searching remote jobs
+FOR_YOU = "For you"  # stands in for a city when reading LinkedIn's own lists for this user
+DOUBLE = {"linkedin", "companies"}  # these have the most good jobs, so twice as many are read and scored
 
 
 class PortalBlocked(Exception):
     pass
+
+
+def most_jobs(source: str, limit: int) -> int:
+    return limit * 2 if source in DOUBLE else limit
 
 
 async def pause(lo: float = 2.5, hi: float = 6.0) -> None:
@@ -78,12 +85,77 @@ LINKEDIN_JS = r"""() => {
 }"""
 
 
+# LinkedIn ignores a city's name for signed-in users and searches near their home instead. Only its own number works.
+LINKEDIN_PLACES = {"india": "102713980", "bengaluru": "90009633", "gurugram": "115884833", "pune": "114806696",
+                   "hyderabad": "105556991", "mumbai": "106164952", "noida": "104869687", "chennai": "106888327",
+                   "delhi": "106187582"}
+LINKEDIN_PLACES_URL = "https://www.linkedin.com/jobs-guest/api/typeaheadHits?typeaheadType=GEO&query="
+LINKEDIN_LISTS_JS = """() => {
+  const lists = {};
+  for (const a of document.querySelectorAll('a[href*="/jobs/search-results/"]')) {
+    const origin = new URL(a.href).searchParams.get('origin') || '';
+    if (origin.endsWith('_LANDING') && !a.href.includes('currentJobId=')) lists[origin] = a.href;
+  }
+  return Object.values(lists);
+}"""
+
+
+async def _linkedin_place(page, loc: str) -> str:
+    """LinkedIn's number for a city, or for India if it doesn't know the city."""
+    city = loc.lower().strip()
+    city = matching.CITY_NAMES.get(city, city)
+    if city not in LINKEDIN_PLACES:
+        if "linkedin.com" not in page.url:
+            await page.goto("https://www.linkedin.com/jobs/search/", wait_until="domcontentloaded")
+        hits = await page.evaluate("async (u) => { const r = await fetch(u); return r.ok ? await r.json() : []; }",
+                                   LINKEDIN_PLACES_URL + quote(f"{loc}, {COUNTRY}"))
+        number = next((str(h["id"]) for h in hits if city in h["displayName"].lower() and h["displayName"].endswith(COUNTRY)), "")
+        if not number:
+            return LINKEDIN_PLACES["india"]
+        LINKEDIN_PLACES[city] = number
+    return LINKEDIN_PLACES[city]
+
+
 async def linkedin_search(page, role: str, loc: str, prefs: dict, profile: dict, page_no: int = 0) -> list[dict]:
-    secs = int(prefs.get("posted_within_days") or 14) * 86400
-    place = COUNTRY if loc in (REMOTE, COUNTRY) else f"{loc}, {COUNTRY}"
-    url = (f"https://www.linkedin.com/jobs/search/?keywords={quote(role)}&location={quote(place)}"
-           f"&f_TPR=r{secs}" + ("&f_WT=2" if loc == REMOTE else "")
-           + (f"&start={25 * page_no}" if page_no else ""))
+    if loc == FOR_YOU:
+        return [] if page_no else await linkedin_for_you(page, prefs)
+    place = await _linkedin_place(page, COUNTRY if loc == REMOTE else loc)
+    url = (f"https://www.linkedin.com/jobs/search/?keywords={quote(role)}&geoId={place}{_linkedin_age(prefs)}"
+           + ("&f_WT=2" if loc == REMOTE else "") + (f"&start={25 * page_no}" if page_no else ""))
+    jobs = await _linkedin_results(page, url)
+    if sum(map(matching.in_india, jobs)) * 2 > len(jobs):
+        for job in jobs:  # a village near the city, or a post that names only the state
+            if not matching.in_india(job):
+                job["location"] += f", {COUNTRY}" if loc in (REMOTE, COUNTRY) else f" (near {loc})"
+    return jobs
+
+
+async def linkedin_for_you(page, prefs: dict) -> list[dict]:
+    """The lists on the user's own Jobs page: based on their job preferences, and matching their profile."""
+    await page.goto("https://www.linkedin.com/jobs/", wait_until="domcontentloaded")
+    await page.wait_for_timeout(8000)
+    jobs: dict[str, dict] = {}
+    for url in (await page.evaluate(LINKEDIN_LISTS_JS))[:2]:
+        for page_no in range(FOR_YOU_PAGES):
+            await pause()
+            try:
+                batch = await _linkedin_results(page, url + _linkedin_age(prefs) + (f"&start={25 * page_no}" if page_no else ""))
+            except Exception:  # noqa: BLE001
+                if not jobs:
+                    raise
+                return list(jobs.values())
+            fresh = [j for j in batch if j["external_id"] not in jobs]
+            jobs.update((j["external_id"], {**j, "recommended": True}) for j in fresh)
+            if not fresh:
+                break
+    return list(jobs.values())
+
+
+def _linkedin_age(prefs: dict) -> str:
+    return f"&f_TPR=r{int(prefs.get('posted_within_days') or 14) * 86400}"
+
+
+async def _linkedin_results(page, url: str) -> list[dict]:
     await page.goto(url, wait_until="domcontentloaded")
     await page.wait_for_timeout(4000)
     if "authwall" in page.url or "checkpoint" in page.url:
@@ -324,7 +396,7 @@ DETAIL = {"linkedin": linkedin_detail, "indeed": indeed_detail, "naukri": naukri
 
 def search_plan(prefs: dict, profile: dict) -> list[tuple[str, str]]:
     """(title, place) searches that cover every title and city: the first title in each city, the others India-wide."""
-    roles = (prefs.get("target_roles") or profile.get("suggested_roles") or [])[:5]
+    roles = matching.search_titles(prefs, profile)
     places = [c for c in prefs.get("locations") or [] if c.strip().lower() != COUNTRY.lower()][:5]
     modes = prefs.get("work_modes") or []
     plan = []
@@ -409,9 +481,12 @@ async def run(user_id: int, prefs: dict, profile: dict, shortlist: Callable[[lis
                 label = browser.PLATFORMS[platform]["label"]
                 where = f"{label} (portal {portal_no} of {len(enabled)})"
                 found: dict[str, dict] = {}
+                most = most_jobs(platform, top)
                 try:
                     # Instahyre searches by skill only, so each role is searched once whatever the city.
                     searches = list({r: (r, l) for r, l in plan}.values()) if platform == "instahyre" else plan
+                    if platform == "linkedin" and logins.get(platform):
+                        searches = [("", FOR_YOU), *searches]
                     try:
                         note, stopped = await _search(
                             page, platform, searches, prefs, profile, found,
@@ -420,15 +495,15 @@ async def run(user_id: int, prefs: dict, profile: dict, shortlist: Callable[[lis
                             emit(f"{label}: {note}", "warn")
                         new = [j for j in found.values() if (platform, j["external_id"]) not in known]
                         candidates = shortlist([j for j in found.values()
-                                                if (platform, j["external_id"]) not in known - unread])[:top + SPARE_JOBS]
+                                                if (platform, j["external_id"]) not in known - unread])[:most + SPARE_JOBS]
                         # After an early stop the site is left alone. Unread jobs are opened in the next run.
                         if stopped or (platform in FULL_TEXT_NEEDS_LOGIN and not logins.get(platform)):
                             candidates = []
                         detailed = failed = good = 0
                         for opened, job in enumerate(candidates, 1):
-                            if good >= top:
+                            if good >= most:
                                 break
-                            progress(f"Reading the best jobs on {where}: opening job {opened}, {good} suitable so far, stops at {top}")
+                            progress(f"Reading the best jobs on {where}: opening job {opened}, {good} suitable so far, stops at {most}")
                             try:
                                 text = await DETAIL[platform](page, job, logins.get(platform))
                                 if text and len(text) > len(job["description"] or ""):
@@ -448,7 +523,9 @@ async def run(user_id: int, prefs: dict, profile: dict, shortlist: Callable[[lis
                         emit(f"{label}: {msg}", "info")
                         db.record_search(user_id, platform, msg)
                     finally:
-                        save(list(found.values()))
+                        # Left out until its description has been read, so the next run looks at it again.
+                        save([j for j in found.values() if (platform, j["external_id"]) in known or j["description"]
+                              or not matching.text_decides(j, prefs)])
                 except PortalBlocked as exc:
                     emit(f"{label}: {exc}", "warn")
                     db.record_search(user_id, platform, f"Blocked: {exc}")

@@ -62,7 +62,7 @@ async def save_resume(user_id: int, upload: UploadFile) -> str:
                (Path(upload.filename).name[:200], str(path), text, db.now(), user_id))
     db.save_profile(user_id, profile)
     db.save_prefs(user_id, suggest_from_profile(profile, prefs))
-    db.log_event(user_id, f"Resume processed ({'AI' if method == 'gemini' else 'basic'} parsing)")
+    db.log_event(user_id, f"Resume processed ({'AI' if method == 'ai' else 'basic'} parsing)")
     return method
 
 
@@ -74,8 +74,8 @@ async def onboarding_resume_post(request: Request, resume: UploadFile = File(...
     except ValueError as exc:
         flash(request, str(exc), "error")
         return RedirectResponse("/onboarding/resume", status_code=303)
-    if method != "gemini":
-        flash(request, "Resume read with basic parsing. Connect Gemini, then re-upload your resume for richer profile extraction.", "info")
+    if method != "ai":
+        flash(request, "Resume read with basic parsing. Connect an AI in Settings, then re-upload your resume for richer profile extraction.", "info")
     row = db.get_profile_row(user["id"])
     if row["onboarded"] < STEP_PROFILE:
         db.execute("UPDATE profiles SET onboarded=? WHERE user_id=?", (STEP_PROFILE, user["id"]))

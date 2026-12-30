@@ -7,7 +7,7 @@
   <h1>Clear all job data?</h1>
   <p><b>{{ others }} job{{ 's' if others != 1 }}</b> will be deleted, with their scores, contacts, messages, letters and notes. The run log is emptied too.
     <b>This can't be undone.</b></p>
-  <p class="muted">Your account, resume, profile, settings, Gemini key and portal logins stay. The next run may find some of these jobs again
+  <p class="muted">Your account, resume, profile, settings, AI keys and portal logins stay. The next run may find some of these jobs again
     and score them again.</p>
   <form method="post" action="/settings/clear-jobs" class="stack" data-busy="Deleting…">
     <input type="hidden" name="confirm" value="yes">

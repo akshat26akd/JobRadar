@@ -16,7 +16,7 @@ the old `jobhunt.db` once; keep that, or installs that weren't updated yet lose 
 ## Working with this user
 
 * He writes informal English. Reply briefly, in plain words, with clear steps.
-* He can't pay for AI. Everything must work on the free Gemini API. His Google AI Pro plan does not cover the API.
+* He can't pay for AI now. Everything must work on the free Gemini API; OpenRouter, Groq, DeepSeek, ChatGPT and Claude are optional (30 Dec 2026, his request). His Google AI Pro plan does not cover the API.
 * Ask before opening real job portals, using his Gemini key or installing packages. Never ask for keys or passwords in chat.
 * Treat `data/` as private: it holds his resume, database and logged-in browser sessions. Never change it in tests; use a copy
   and delete the copy afterwards.
@@ -31,11 +31,12 @@ the old `jobhunt.db` once; keep that, or installs that weren't updated yet lose 
 * Use the computer's default browser; there is no browser setting.
 * Portal buttons say **Connect**, then **Connected**. The login window opens in the centre and closes itself after login.
 * Show the real best 15 per portal, not the first 15 found (default in `app/core/prefs.py`).
-  `search_plan` makes up to 10 searches (first title in up to 5 cities, up to 4 other titles India-wide, one remote), and a portal
+  LinkedIn gets twice that (`portals.DOUBLE`, 30 Dec 2026), as the company sites do.
+  `search_plan` makes up to 11 searches (first title in up to 5 cities, up to 5 other titles India-wide, one remote), and a portal
   gets about 10 result pages per run (`RESULT_PAGES`).
 * Only jobs in his chosen cities, or remote. "India" in the city list is ignored when other cities are listed.
 * Jobs seen in an earlier run say **Already listed**.
-* Keep AI requests low by batching. He chooses the scoring and letter models in **Settings → Gemini AI**.
+* Keep AI requests low by batching. He chooses the scoring and letter models in **Settings → AI**.
 * Never apply, message or submit forms automatically.
 * Contacts: hiring team first, then recruiter or HR, then anyone else at the company. Automatic for all
   jobs to review, best first, plus a **Find contacts** button (27 Dec 2026; it was the best 5 per run). `MAX_LOOKUPS_PER_DAY` (15)
@@ -48,8 +49,10 @@ the old `jobhunt.db` once; keep that, or installs that weren't updated yet lose 
   `shared/empty_art.html`.
 * Real logos (27 Dec 2026, `app/web/logos.py`, macros in `shared/logos.html`). They are fetched from each site into `data/logos` and never
   committed, because they are other companies' trademarks. Only addresses in that file are used, and each logo was checked by eye: do the
-  same before adding one, since a wrong logo is worse than a letter. Many sites refuse a request without an `Accept` header.
-* All settings stay visible on one page: no tabs or folded sections. Only the list of company names is folded, as plain text (30 Dec 2026).
+  same before adding one, since a wrong logo is worse than a letter. All were checked again on 30 Dec 2026; 24 come from Google's icon service (`FROM_GOOGLE`),
+  because those companies' own sites refuse, and State Street has none. Dropdowns can't show pictures, so the AI choice shows the logo beside its label. Many sites refuse a request without an `Accept` header.
+* All settings stay visible on one page: no tabs or folded sections. Only the list of companies is folded (30 Dec 2026); its logos
+  are fetched when he opens it.
   Settings save by themselves: a form with `data-autosave` is sent by
   `app.js` with an `X-Autosave` header, and its route answers with `saved(...)` from `app/web/common.py`. Passwords are sent only when finished,
   and the API key, resume, password change, clear job data and delete account keep their buttons.
@@ -101,10 +104,18 @@ too.
 If the AI is unavailable, unscored jobs keep `status='new'` and wait for the next run. If it answers but the answer is unusable
 even after the fallback, those jobs get their keyword score instead.
 
+`matching.title_matches` knows the usual spellings of DevOps and SRE, and reads a title such as "Site Reliability Engineer (SRE)" as two names. Before
+30 Dec 2026 that title rejected every SRE job. A job LinkedIn recommends may have any title if its description names `ENOUGH_SKILLS` of his skills
+(`text_decides`); until it has been read it isn't saved, so the next run looks at it again.
+
 ## Gemini
 
 * `app/ai/models.py` is the one place for models: limits, spacing, thinking level and batch sizes. When you change it, also update the
-  table in `README.md`, the only place with the ratings. He wants the model choice in Settings short: one row per model (30 Dec 2026).
+  table in `README.md`, the only place with the ratings. He wants the model choice in Settings short: two dropdowns (30 Dec 2026).
+* `app/ai/providers.py` holds what differs between the AI companies. OpenRouter, Groq and DeepSeek share `ChatCompletions`; another company of that kind needs only a
+  small class there, its pace in `models.PACE` and a logo. OpenRouter shows only its free models, because it lists about 490. A model's id says whose it is (`openai:...`, `anthropic:...`, otherwise
+  Gemini), so scoring and writing can use different companies. Each key has its own secret and stays saved. Lists of models are kept in the `ai_models` table.
+  `BY_AI` (`"gemini"`) marks a text written by any AI. All except Gemini were tested only with simulated answers.
 * `llm.ask_json` returns `(data, model_used)`. If the chosen model is used up, busy, missing or returns bad JSON, it falls back
   to the base model (`JOBRADAR_GEMINI_MODEL`, default Flash Lite).
 * A used-up daily limit is recognised by `PerDay` in the error's `quotaId`. The app counts the day in UTC-8 (`db.quota_day`),
@@ -114,7 +125,7 @@ even after the fallback, those jobs get their keyword score instead.
 * `matching.brief` shortens job posts before sending (1,600 characters for scoring, 1,200 for messages, 3,000 for
   letters). It keeps requirements and
   drops company introductions, benefits and legal notes. Tested on made-up posts only.
-* The run log's last line shows tokens per run, taken from Gemini's `usageMetadata`.
+* The run log's last line shows tokens per run, as reported by each AI company.
 * Real use: before batching, 44 requests for 68 scored jobs and 20 letters. After it, 6 requests for 28 jobs and 10 letters.
 
 ## Portal quirks (`app/search/portals.py`)
@@ -123,7 +134,7 @@ These break when a site changes its pages. If a portal finds 0 jobs, start here.
 
 | Portal | Notes |
 |---|---|
-| LinkedIn | Result cards are found by `[componentkey^="job-card-component-ref-"]` |
+| LinkedIn | Result cards are found by `[componentkey^="job-card-component-ref-"]`. For signed-in users it ignores a city's name in the address and searches near their home, so every city search returned the same jobs; only its own number works (`geoId`, `LINKEDIN_PLACES`; checked live 30 Dec 2026). `linkedin_for_you` reads the two lists on the user's Jobs page (`origin=..._LANDING` links) first and marks those jobs `recommended`. Its search is by meaning, so other titles bring few new jobs |
 | LinkedIn contacts (`app/outreach/contacts.py`) | Searching people by company name returns the wrong people. So: company search, exact name match (an Indian office wins over a namesake), then `/company/<name>/people/`. Class names there are random, so a person's card is the largest block linking to one `/in/` profile. Too many requests give HTTP 429 |
 | Indeed | Uses `in.indeed.com`. Full text needs a login; it is in `#jobDescriptionText` or `.simple-job-description-html` |
 | Naukri | Works without a login |
@@ -140,7 +151,7 @@ one search, `finder.py` new companies):
 * Workday ignores a filter it doesn't know and then returns jobs from every country, so `workday_filter` reads the site's real one.
 * Google asks programs not to open result pages after the first. Meta and Goldman Sachs forbid automated reading: don't add them.
 * Before adding a company, check who the address belongs to, because the names in Oracle and Workday addresses are often unclear.
-* General titles (27 Dec 2026): on company sites only, `matching.general_title` accepts titles such as "SDE II" and the description must
+* General titles (27 Dec 2026): on company sites, and on LinkedIn since 30 Dec 2026, `matching.general_title` accepts titles such as "SDE II" and the description must
   name `ENOUGH_SKILLS` of his skills. In a live test this raised the matches from 15 to 28. Read jobs that don't fit are saved as
   filtered, so they aren't opened again.
 * Up to 30 of its jobs are scored per run instead of 15, because it stands for more than a hundred sites.

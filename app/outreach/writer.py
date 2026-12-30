@@ -15,6 +15,7 @@ KIT_SYSTEM = ("You are a senior career coach writing job application material. W
               "and confident, never like a list of keywords or a sales pitch.")
 
 NOTE_LIMIT = 200  # characters LinkedIn allows in an invitation on a free account
+BY_AI = "gemini"  # saved with every text an AI wrote, whichever AI it was; Gemini was the first
 MESSAGES, LETTER = "messages", "letter"
 DESCRIPTION_CHARS = {MESSAGES: 1200, LETTER: 3000}  # of each job post, sent to the AI
 MESSAGE_FIELDS = ("connection_note", "recruiter_message", "referral_message", "email_body")
@@ -106,7 +107,7 @@ def _clean(kind: str, answer, needed: list[str]) -> dict:
     """Make sure the required texts are there and each field has the type the pages expect."""
     required = ["connection_note", *needed] if kind == MESSAGES else ["cover_letter", "email_body"]
     if not isinstance(answer, dict) or not all(isinstance(answer.get(k), str) and answer[k].strip() for k in required):
-        raise llm.LLMBadResponse("Gemini returned an incomplete answer")
+        raise llm.LLMBadResponse("The AI returned an incomplete answer")
     if kind == MESSAGES:
         return {k: str(answer.get(k) or "") for k in ("connection_note", "recruiter_message", "referral_message")}
     out = {k: str(answer.get(k) or "") for k in ("cover_letter", "email_subject", "email_body")}
@@ -249,7 +250,7 @@ async def write(kind: str, user_id: int, jobs: list[dict], profile: dict, prefs:
                 texts["connection_note"] = _short_note(texts["connection_note"])
         else:
             texts = _template(kind, job, profile, prefs)
-        by, label = ("gemini", model.label) if by_ai else ("template", "")
+        by, label = (BY_AI, model.label) if by_ai else ("template", "")
         written[job["id"]] = {**texts, **({"messages_by": by, "messages_model": label} if kind == MESSAGES
                                           else {"generated_by": by, "model": label})}
     return written

@@ -47,13 +47,13 @@ async def run(user_id: int, prefs: dict, profile: dict, shortlist: Callable[[lis
     """Search all companies, read the most promising jobs and save those, plus the ones found in earlier runs."""
     if SOURCE not in (prefs.get("portals") or []) or not prefs.get("portal_risk_ack"):
         return
-    titles = (prefs.get("target_roles") or profile.get("suggested_roles") or [])[:5]
+    titles = matching.search_titles(prefs, profile)
     if not titles:
         emit("Company sites skipped: add target job titles in Settings", "warn")
         return
     skip = [x.lower().strip() for x in prefs.get("exclude_companies") or [] if x.strip()]
     chosen = whose_turn([c for c in COMPANIES + finder.added() if not any(x in c.name.lower() for x in skip)])
-    wanted = titles + list(prefs.get("title_keywords") or [])
+    wanted = titles + list(prefs.get("target_roles") or []) + list(prefs.get("title_keywords") or [])
     engineering = matching.wants_engineering({"target_roles": titles})
     known = {r["external_id"] for r in db.query("SELECT external_id FROM jobs WHERE user_id=? AND source=?", (user_id, SOURCE))}
     found: dict[str, dict] = {}

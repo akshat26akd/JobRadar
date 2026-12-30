@@ -1,29 +1,34 @@
-{# Needs: ai, prefs, models, base, best, used, has_key, calls_today, budget #}
+{# Needs: ai, companies, prefs, score_model, letter_model, base, best, used, calls_today, budget #}
 {% import "shared/logos.html" as logos %}
 <section class="card pane" id="ai">
-  <h2 class="title"><span class="badge violet"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#spark"/></svg>{{ logos.picture("gemini") }}</span>Gemini AI</h2>
-  <p class="muted">Google Gemini reads your resume, scores jobs and writes your messages and letters. The free plan is enough.</p>
-  {% if ai.connected %}
-  <div class="flash success">✔ Connected</div>
-  <p><b>{{ calls_today }}</b> of {{ budget }} requests used today
-    <progress max="{{ [budget, 1] | max }}" value="{{ calls_today }}">{{ calls_today }}</progress></p>
-  <p class="muted small">You can change this daily cap <a href="#ai-scoring">below</a>. Google's own limits are on its
-    <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">rate limit page ↗</a>.</p>
-  {% elif ai.error %}<div class="flash error">{{ ai.error }}</div>{% endif %}
-
-  {% if not ai.connected %}
-  {% include "settings/ai_key_steps.html" %}
-  {% endif %}
-  <form method="post" action="/settings/ai/key" class="stack" data-busy="Checking the key…">
-    <label>{{ 'Replace the API key' if ai.connected else 'API key' }} <small>Stored encrypted on this computer.</small><input type="password" name="key" autocomplete="off" required></label>
-    <button class="primary">Save and check</button>
-  </form>
-  {% if has_key %}<form method="post" action="/settings/ai/disconnect" data-confirm="Remove the Gemini key from this app?"><button class="link danger-text small foot">Remove key</button></form>{% endif %}
+  <h2 class="title"><span class="badge violet"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#spark"/></svg></span>AI</h2>
+  <p class="muted">The AI reads your resume, scores jobs and writes your messages and letters. Gemini's free plan is enough. The others
+    are optional. A ChatGPT Plus or Claude Pro subscription doesn't cover an API key.</p>
+  <p class="small"><b>{{ calls_today }}</b> of {{ budget }} requests used today
+    <progress max="{{ [budget, 1] | max }}" value="{{ calls_today }}">{{ calls_today }}</progress>
+    <a href="#ai-scoring">Change the limit</a></p>
+  {% if not ai.connected and not companies[0].has_key %}{% include "settings/ai_key_steps.html" %}{% endif %}
+  {% for c in companies if c.has_key %}{% if loop.first %}<ul class="portals">{% endif %}
+    <li class="portal">
+      {% if c.key == 'gemini' %}<span class="badge violet" aria-hidden="true">G{{ logos.picture("gemini") }}</span>{% else %}{{ logos.company(c.company) }}{% endif %}
+      <div class="portal-name"><b>{{ c.label }}</b>
+        {% if c.error %}<span class="danger-text small">{{ c.error }}</span>{% else %}<span class="ok small">✔ Connected</span>{% endif %}</div>
+      <form method="post" action="/settings/ai/disconnect" data-confirm="Remove the {{ c.label }} key from this app?">
+        <input type="hidden" name="provider" value="{{ c.key }}"><button class="link danger-text small">Remove</button></form>
+    </li>
+  {% if loop.last %}</ul>{% endif %}{% endfor %}
+  {% set next = (companies | rejectattr("has_key") | list + companies) | first %}
+  <form method="post" action="/settings/ai/key" class="key-form" data-busy="Checking…">
+    <select name="provider" aria-label="AI to add">{% for c in companies %}<option value="{{ c.key }}" {{ 'selected' if c.key == next.key }}>{{ c.label }} ({{ c.price }})</option>{% endfor %}</select>
+    <input type="password" name="key" autocomplete="off" required aria-label="API key" placeholder="Paste its API key">
+    <button class="small-btn">Add or replace</button></form>
+  <p class="small">Get a key: {% for c in companies %}<a href="{{ c.key_page }}" target="_blank" rel="noopener">{{ logos.ai(c.key, c.company) }}{{ c.label }} ↗</a>{{ ' · ' if not loop.last }}{% endfor %}</p>
+  <p class="muted small">All keys stay saved, encrypted on this computer, so you can switch at any time. For a paid AI, also set a spending limit on its own website.</p>
 </section>
 <form class="card stack" id="ai-scoring" method="post" action="/settings/ai/scoring" data-autosave>
   <h2 class="title" style="margin:0"><span class="badge teal"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#target"/></svg></span>Scoring and messages</h2>
   <input type="hidden" name="_ai_form" value="1">
-  <label class="inline switch"><input type="checkbox" name="use_llm" {{ 'checked' if prefs.use_llm }}> Score jobs with Gemini (otherwise by matching keywords)</label>
+  <label class="inline switch"><input type="checkbox" name="use_llm" {{ 'checked' if prefs.use_llm }}> Score jobs with AI (otherwise by matching keywords)</label>
   <label class="inline switch"><input type="checkbox" name="auto_messages" {{ 'checked' if prefs.auto_messages }}> Write a LinkedIn invitation and message for each job with a contact</label>
   <p class="muted small">Cover letters and emails are written only when you press the button on a job. Each one uses 1 AI request.</p>
   <div class="grid3">
@@ -31,31 +36,34 @@
     <label>After each run, clear older jobs below <small>0 keeps them all.</small> <input type="number" name="clear_below" min="0" max="100" value="{{ prefs.clear_below }}" required></label>
     <label>AI requests allowed per day <input type="number" name="max_llm_calls_per_day" min="0" max="2000" value="{{ prefs.max_llm_calls_per_day }}" required></label>
   </div>
-  <p class="muted small">A run with every portal and the company sites uses about 11 AI requests. A new minimum score applies to jobs scored from now on.
+  <p class="muted small">A run with every portal and the company sites uses about 12 AI requests. A new minimum score applies to jobs scored from now on.
     Cleared jobs aren't deleted: you find them under <a href="/jobs?status=cleared">Jobs → Cleared</a>. New jobs stay until the next run.</p>
   <noscript><div class="row-end"><button class="primary">Save</button></div></noscript>
 </form>
+{% macro picker(name, label, chosen) %}
+<label><span>{% for c in companies %}<span data-ai="{{ c.key }}" {{ 'hidden' if c.key != chosen.provider }}>{{ logos.ai(c.key, c.company) }}</span>{% endfor %}{{ label }}</span> <select name="{{ name }}">
+  {% for c in companies if c.has_key or c.free or c.key == chosen.provider %}
+  <optgroup data-ai="{{ c.key }}" label="{{ c.label }}{{ '' if c.has_key else ' (no key yet)' }}">
+    {% for m in c.models %}<option value="{{ m.id }}" {{ 'selected' if m.id == chosen.id }}>{{ m.label }}{% if m.free_per_day %} · {{ m.free_per_day }} free a day{% endif %}</option>{% endfor %}
+    {% if c.key == chosen.provider and chosen.id not in c.models | map(attribute='id') | list %}<option value="{{ chosen.id }}" selected>{{ chosen.label }} (no longer listed)</option>{% endif %}
+  </optgroup>
+  {% endfor %}</select></label>
+{% endmacro %}
 <form class="card" id="ai-models" method="post" action="/settings/ai/models" data-autosave>
   <h2 class="title"><span class="badge pink"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#spark"/></svg></span>Choose your AI models</h2>
-  <p class="muted small">Pick one to score jobs and one to write messages and letters. If it is used up or busy,
-    {{ (models | selectattr('id', 'equalto', base) | first).label }} takes over.</p>
-  {% for m in models %}
-  <div class="model">
-    <div class="model-name"><b>{{ m.label }}</b><span class="muted small">{{ m.about }}</span></div>
-    <span class="muted small">{{ used.get(m.id, 0) }} of {{ m.free_per_day or '?' }} free requests used today</span>
-    <div class="checks">
-      <label class="toggle"><input type="radio" name="score_model" value="{{ m.id }}" {{ 'checked' if prefs.score_model == m.id }}><span>Score</span></label>
-      <label class="toggle"><input type="radio" name="letter_model" value="{{ m.id }}" {{ 'checked' if prefs.letter_model == m.id }}><span>Write</span></label>
-    </div>
+  <div class="grid3">
+    {{ picker("score_model", "Score jobs with", score_model) }}
+    {{ picker("letter_model", "Write messages with", letter_model) }}
   </div>
-  {% endfor %}
-  <p class="muted small foot">Recommended: {{ (models | selectattr('id', 'equalto', base) | first).label }} to score,
-    {{ (models | selectattr('id', 'equalto', best) | first).label }} to write.</p>
+  <p class="muted small foot">Free requests used today: {% for m in [score_model, letter_model, base] | unique(attribute='id') if m.free_per_day %}{{ ', ' if not loop.first }}{{ m.label }} {{ used.get(m.id, 0) }} of {{ m.free_per_day }}{% endfor %}.
+    If a model is busy, used up or out of credit, {{ base.label }} takes over. Recommended for free: {{ base.label }} to score, {{ best.label }} to write.</p>
   <noscript><div class="row-end"><button class="primary">Save</button></div></noscript>
 </form>
 <div class="card">
-  <h2>What Google receives</h2>
+  <h2>What the AI receives</h2>
   <p class="muted">Your name, email, phone number and links are removed first. Your work history, skills, education and location are
-    sent. On the <b>free plan</b>, Google may use this to improve its products, people may review it, and Google asks you not to
-    submit personal information. On the paid plan it isn't used to improve products.</p>
+    sent to the company of the chosen model, or to Google when Gemini takes over. On Gemini's <b>free plan</b>, Google may use this to improve its
+    products, people may review it, and Google asks you not to submit personal information. OpenAI and Anthropic say they don't train on what is sent this way
+    unless you agree to it. OpenRouter passes it on to the company that runs the model; its privacy settings decide whether that may be one that trains on it.
+    For Groq and DeepSeek, read their own rules.</p>
 </div>

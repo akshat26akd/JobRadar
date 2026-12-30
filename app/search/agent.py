@@ -91,8 +91,8 @@ async def run_cycle(user_id: int) -> dict[str, int]:
     run_no = row["run_no"] + 1
     top = int(prefs.get("portal_top_jobs") or 15)
     ai_before = db.llm_calls_today(user_id)
-    gemini = llm.service(user_id)
-    read_before, written_before = gemini.tokens_read, gemini.tokens_written
+    service = llm.service(user_id)
+    read_before, written_before = service.tokens_read, service.tokens_written
     stats = {"fetched": 0, "new": 0, "again": 0, "filtered": 0, "scored": 0, "matched": 0, "messages": 0}
 
     def save(jobs: list[dict]) -> None:
@@ -104,18 +104,18 @@ async def run_cycle(user_id: int) -> dict[str, int]:
             for job in jobs:
                 inserted = db.insert_returning_new(
                     "INSERT OR IGNORE INTO jobs (user_id, source, external_id, company, title, location, remote, url, "
-                    "apply_url, description, posted_at, salary, found_at, status, updated_at, first_run, last_run) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?)",
+                    "apply_url, description, posted_at, salary, found_at, status, updated_at, first_run, last_run, recommended) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)",
                     (user_id, job["source"], job["external_id"], job["company"], job["title"], job["location"],
                      int(bool(job["remote"])), job["url"], job["apply_url"], job["description"], job["posted_at"],
-                     job["salary"], now, now, run_no, run_no))
+                     job["salary"], now, now, run_no, run_no, int(bool(job.get("recommended")))))
                 if inserted:
                     stats["new"] += 1
                     continue
                 key = (user_id, job["source"], job["external_id"])
                 stats["again"] += db.execute(
-                    "UPDATE jobs SET last_run=?, seen_count=seen_count+1 WHERE user_id=? AND source=? "
-                    "AND external_id=? AND COALESCE(last_run, 0) < ?", (run_no, *key, run_no))
+                    "UPDATE jobs SET last_run=?, seen_count=seen_count+1, recommended=MAX(recommended, ?) WHERE user_id=? AND source=? "
+                    "AND external_id=? AND COALESCE(last_run, 0) < ?", (run_no, int(bool(job.get("recommended"))), *key, run_no))
                 if len(job["description"]) >= portals.FULL_TEXT_CHARS:
                     # Read in full for the first time: filter and score it again.
                     db.execute("UPDATE jobs SET description=?, posted_at=COALESCE(posted_at, ?), location=?, status='new', "
@@ -135,7 +135,7 @@ async def run_cycle(user_id: int) -> dict[str, int]:
                           "AND status NOT IN ('filtered','duplicate')", (user_id,)):
             listed.setdefault(matching.job_key(j), []).append(j)
         picked: list[dict] = []
-        good = [j for j in jobs if fits(j)]
+        good = [j for j in jobs if fits(j) or worth_reading(j)]
         for job in sorted(good, key=lambda j: matching.heuristic_score(j, prefs, profile), reverse=True):
             others = [o for o in listed.get(matching.job_key(job), [])
                       if (o["source"], o["external_id"]) != (job["source"], job["external_id"])]
@@ -145,6 +145,11 @@ async def run_cycle(user_id: int) -> dict[str, int]:
 
     def fits(job: dict) -> bool:
         return matching.passes_filters(job, prefs, profile)[0]
+
+    def worth_reading(job: dict) -> bool:
+        if job["source"] != "linkedin" or job["description"] or not matching.text_decides(job, prefs):
+            return False
+        return fits({**job, "title": f"{prefs['target_roles'][0]} {job['title']}"}) if prefs["target_roles"] else False
 
     async def search(part: str, run) -> None:
         def show(text: str) -> None:
@@ -179,7 +184,7 @@ async def run_cycle(user_id: int) -> dict[str, int]:
 
     to_score = jobs_to_score(user_id, top, run_no)
     threshold = int(prefs["min_match_score"])
-    ai = await gemini.status(refresh=True)
+    ai = await service.status(refresh=True)
     if ai["error"]:
         emit(ai["error"], "warn")
     use_llm = bool(prefs.get("use_llm")) and ai["connected"]
@@ -261,7 +266,7 @@ async def run_cycle(user_id: int) -> dict[str, int]:
          f"{stats['again']} already listed earlier, {stats['filtered']} filtered out, "
          f"{stats['scored']} scored, {stats['matched']} strong matches, LinkedIn messages for {stats['messages']} jobs, "
          f"{max(0, db.llm_calls_today(user_id) - ai_before)} AI requests used "
-         f"({gemini.tokens_read - read_before:,} tokens read, {gemini.tokens_written - written_before:,} written)")
+         f"({service.tokens_read - read_before:,} tokens read, {service.tokens_written - written_before:,} written)")
     return stats
 
 
@@ -299,11 +304,10 @@ def jobs_to_score(user_id: int, limit: int, run_no: int) -> list[dict]:
     """The best unscored jobs from each portal. Old ones that were never read are skipped, as there's little to judge."""
     picked = []
     for name in browser.PLATFORMS:
-        most = limit * 2 if name == COMPANY_SITES else limit  # it stands for more than a hundred sites
         picked += db.query("SELECT * FROM jobs WHERE user_id=? AND source=? AND status='new' AND heuristic_score IS NOT "
                            "NULL AND (LENGTH(COALESCE(description, '')) >= 100 OR last_run=?) ORDER BY "
                            "LENGTH(COALESCE(description, '')) >= 100 DESC, heuristic_score DESC, found_at DESC LIMIT ?",
-                           (user_id, name, run_no, most))
+                           (user_id, name, run_no, portals.most_jobs(name, limit)))
     return sorted(picked, key=lambda j: j["heuristic_score"], reverse=True)
 
 
@@ -326,7 +330,7 @@ async def write(kind: str, user_id: int, jobs: list[dict], profile: dict, prefs:
             status = "ready"
         db.execute("UPDATE jobs SET kit_json=?, status=?, updated_at=? WHERE id=?",
                    (json.dumps({**kit, **new}), status, db.now(), job["id"]))
-        by_ai = new["messages_by" if kind == writer.MESSAGES else "generated_by"] == "gemini"
+        by_ai = new["messages_by" if kind == writer.MESSAGES else "generated_by"] == writer.BY_AI
         what = "LinkedIn messages" if kind == writer.MESSAGES else "Letter and email"
         db.log_event(user_id, f"{what} ready: {job['title']} at {job['company']}{'' if by_ai else ' (basic template)'}")
     return written

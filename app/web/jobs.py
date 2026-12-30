@@ -55,7 +55,7 @@ async def job_kit(request: Request, job_id: int, next_url: str = Form("")):
     kits = await agent.write(writer.LETTER, user["id"], [job], row["profile"], with_defaults(row["prefs"]),
                              row.get("resume_text") or "")
     db.execute("UPDATE jobs SET kept=1 WHERE id=?", (job_id,))
-    if kits[job_id]["generated_by"] != "gemini":
+    if kits[job_id]["generated_by"] != writer.BY_AI:
         flash(request, TEMPLATE_USED, "info")
     return RedirectResponse(local_path(next_url, f"/jobs/{job_id}"), status_code=303)
 
@@ -64,7 +64,7 @@ async def _write_messages(request: Request, user_id: int, job: dict) -> None:
     row = db.get_profile_row(user_id)
     kits = await agent.write(writer.MESSAGES, user_id, [job], row["profile"], with_defaults(row["prefs"]),
                              row.get("resume_text") or "")
-    if kits[job["id"]]["messages_by"] != "gemini":
+    if kits[job["id"]]["messages_by"] != writer.BY_AI:
         flash(request, TEMPLATE_USED, "info")
 
 

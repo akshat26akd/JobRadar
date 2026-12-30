@@ -44,7 +44,7 @@ STATUS_LABELS = {
     "offer": "Offer", "rejected": "Rejected", "low": "Low match", "skipped": "Skipped", "new": "Unscored",
     "filtered": "Filtered out", "cleared": "Cleared", "duplicate": "Same job, listed twice",
 }
-TEMPLATE_USED = "Gemini isn't available right now, so this is a basic template. You can rewrite it later."
+TEMPLATE_USED = "The AI isn't available right now, so this is a basic template. You can rewrite it later."
 APPLIED_STATUSES = ("applied", "interview", "offer", "rejected")
 MANUAL_STATUSES = ["matched", "ready", "applied", "interview", "offer", "rejected", "skipped"]
 # Onboarding steps stored in profiles.onboarded

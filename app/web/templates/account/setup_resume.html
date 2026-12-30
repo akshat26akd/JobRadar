@@ -18,7 +18,7 @@
   {% endif %}
   <div class="card">
     <h1>Upload your resume</h1>
-    <p class="muted">{% if ai.connected %}Gemini reads it with your name, email, phone and links removed first.{% else %}You can edit everything in the next step.{% endif %}</p>
+    <p class="muted">{% if ai.connected %}The AI reads it with your name, email, phone and links removed first.{% else %}You can edit everything in the next step.{% endif %}</p>
     <form method="post" action="/onboarding/resume" enctype="multipart/form-data" class="stack" data-busy="Reading your resume…">
       <label class="drop"><b>Choose a file or drop it here</b><span class="muted small">PDF, DOCX or TXT, up to 5 MB</span>
         <input type="file" name="resume" accept=".pdf,.docx,.txt" required></label>

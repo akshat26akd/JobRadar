@@ -6,7 +6,7 @@
   <p class="muted">Changes save by themselves.</p></div>
 <div class="settings">
 <nav class="side" id="settings-nav" aria-label="Settings sections">
-  <a href="#preferences"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#target"/></svg>Job preferences</a><a href="#portals"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#globe"/></svg>Job portals</a><a href="#ai"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#spark"/></svg>Gemini AI</a><a href="#resume"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#file"/></svg>Resume</a>
+  <a href="#preferences"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#target"/></svg>Job preferences</a><a href="#portals"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#globe"/></svg>Job portals</a><a href="#ai"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#spark"/></svg>AI</a><a href="#resume"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#file"/></svg>Resume</a>
   <a href="#profile"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#user"/></svg>Profile</a><a href="#integrations"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#mail"/></svg>Gmail updates</a><a href="#account"><svg class="i" aria-hidden="true"><use href="/static/icons.svg#key"/></svg>Account</a>
 </nav>
 <div>
@@ -32,8 +32,9 @@
   {% set portals_back = '/settings#portals' %}{% set portal_toggles = true %}{% include "settings/portals.html" %}
   <details class="more names"><summary>Company sites: {{ company_names | length + added_companies | length }} companies
       {%- if added_companies %} <span class="muted small">({{ added_companies | length }} added by {{ app_name }})</span>{% endif %}</summary>
-    <p class="small">{{ company_names | join(', ') }}</p>
-    {% if added_companies %}<p class="small"><b>Added by {{ app_name }}:</b> {{ added_companies | join(', ') }}</p>{% endif %}
+    <div class="wall">{% for name in company_names %}<span>{{ logos.company(name) }}{{ name }}</span>{% endfor %}</div>
+    {% if added_companies %}<p class="small"><b>Added by {{ app_name }}</b></p>
+    <div class="wall">{% for name in added_companies %}<span>{{ logos.company(name) }}{{ name }}</span>{% endfor %}</div>{% endif %}
     <p class="muted small">Their own career pages are searched for your job titles, in India only. About 60 of them share a system that
       allows few searches, so those take turns and each is searched about once in 7 runs. To leave a company out, add it to
       the companies to skip in <a href="#preferences">Job preferences</a>.</p>
@@ -54,7 +55,7 @@
           <span>Add more companies by itself. After each run that searches the company sites, up to 20 more employers are checked, starting with
             those behind your best matches. Those with a suitable job in India are added.</span></label>
         <label class="inline switch"><input type="checkbox" name="portal_show_browser" {{ 'checked' if prefs.portal_show_browser }}> Show the browser window while searching</label>
-        <p class="muted small">Up to 5 job titles and 5 cities are searched. A lower number is quicker and gentler on your accounts. Indeed only shows full job descriptions when connected.</p>
+        <p class="muted small">Up to 6 job titles and 5 cities are searched. LinkedIn and the company sites get twice the number above. A lower number is quicker and gentler on your accounts. Indeed only shows full job descriptions when connected.</p>
       </div>
     <noscript><div class="row-end"><button class="primary">Save</button></div></noscript>
   </form>

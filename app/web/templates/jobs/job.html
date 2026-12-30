@@ -37,7 +37,7 @@
   {% with back = '/jobs/' ~ job.id ~ '#contacts' %}{% include "jobs/contacts.html" %}{% endwith %}
 </div>
 
-{% macro written_by(by, model) %}<p class="muted small">{{ 'Written by ' ~ (model or 'Gemini') ~ '. Read it before you send it.' if by == 'gemini' else 'Basic template. Connect Gemini for a tailored version.' }}</p>{% endmacro %}
+{% macro written_by(by, model) %}<p class="muted small">{{ 'Written by ' ~ (model or 'AI') ~ '. Read it before you send it.' if by != 'template' else 'Basic template. Connect an AI in Settings for a tailored version.' }}</p>{% endmacro %}
 {% if kit and (kit.connection_note or kit.linkedin_message) %}
 <div class="card">
   <h2>{{ logos.mark("linkedin") }}LinkedIn messages</h2>

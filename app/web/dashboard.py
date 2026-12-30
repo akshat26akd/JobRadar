@@ -162,7 +162,7 @@ async def dashboard(request: Request, tab: str = ""):
     connected = any(s["connected"] for s in portals["portal_status"].values())
     steps = [
         {"done": True, "title": "Add your resume and preferences"},
-        {"done": ai["connected"], "title": "Connect Gemini", "url": "/settings#ai", "action": "Add key",
+        {"done": ai["connected"], "title": "Connect an AI (Gemini is free)", "url": "/settings#ai", "action": "Add key",
          "text": "Free AI that scores jobs and writes your messages and letters."},
         {"done": connected or can_search, "title": "Connect a job portal", "url": "#portals", "action": "Choose",
          "text": "Log in to LinkedIn, Naukri or others in your own browser."},

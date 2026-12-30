@@ -1,7 +1,7 @@
 """Real logos of job portals and companies.
 
-Each icon comes once from the site it belongs to and is then kept in the data folder, so none are part of this project. Only the
-addresses below are used; every one was looked at on 27 Dec 2026. A name without an icon keeps its coloured letter.
+Each icon comes once from the site it belongs to, or from Google's icon service if that site has none, and is then kept in the data folder, so none are part of this project. Only the
+addresses below are used; every one was looked at, last on 30 Dec 2026. A name without an icon keeps its coloured letter.
 """
 import asyncio
 import html
@@ -42,7 +42,7 @@ Deutsche Bank = db.com; Fidelity Investments = fidelity.com; FIS = fisglobal.com
 Block = https://block.xyz; Groww = groww.in; Harness = harness.io; Starburst = starburst.io; Grafana Labs = grafana.com; FalconX = falconx.io;
 Observe.AI = observe.ai; CRED = cred.club; Zeta = zeta.tech; FamPay = famapp.in; Hevo Data = hevodata.com; Veeva Systems = veeva.com;
 Acceldata = acceldata.io; Outreach = outreach.io; Notion = notion.so; Harvey = harvey.ai; ElevenLabs = elevenlabs.io; Kong = konghq.com;
-GitLab = about.gitlab.com; Elastic = elastic.co; Toast = pos.toasttab.com; Disney = thewaltdisneycompany.com;
+GitLab = about.gitlab.com; Elastic = elastic.co; Disney = thewaltdisneycompany.com;
 Tata Consultancy Services = tcs.com; TCS = tcs.com; Infosys = infosys.com; Wipro = wipro.com; HCLTech = hcltech.com; HCL = hcltech.com;
 Tech Mahindra = techmahindra.com; Cognizant = cognizant.com; Capgemini = capgemini.com; IBM = ibm.com; LTIMindtree = ltimindtree.com;
 Deloitte = deloitte.com; EY = ey.com; Siemens = siemens.com; Flipkart = flipkart.com; PhonePe = phonepe.com; Zomato = zomato.com;
@@ -53,11 +53,15 @@ Dell = dell.com; AMD = amd.com; Goldman Sachs = goldmansachs.com; American Expre
 Reliance Jio = jio.com; HDFC Bank = hdfcbank.com; ICICI Bank = icicibank.com; Mercedes-Benz = mercedes-benz.com;
 Schneider Electric = se.com; Walmart Global Tech = walmart.com; Birlasoft = birlasoft.com; Tata Elxsi = tataelxsi.com; UST = ust.com;
 NTT DATA = nttdata.com; DXC = dxc.com; Synechron = synechron.com; Zensar = zensar.com; L&T Technology Services = ltts.com;
-ServiceNow = servicenow.com"""
-# Their sites refuse, have no icon, or have one that can't be seen on a light background.
-WITHOUT = {company_key(x) for x in (
-    "Lam Research, Intel, Visa, State Street, S&P Global, Guidewire Software, Marvell Technology, 3M, AstraZeneca, Novartis, Pfizer, "
-    "Databricks, Celonis, Duolingo, 6sense, Coupang, Payoneer, Coupa Software, Swiggy, Western Digital, Samsara, Sarvam AI").split(", ")}
+ServiceNow = servicenow.com; OpenRouter = openrouter.ai; Groq = groq.com; DeepSeek = deepseek.com"""
+# Their own sites refuse, have no icon, or have one that can't be seen on a light background. Google's icon service has a good one.
+FROM_GOOGLE = """3M = 3m.com; 6sense = 6sense.com; AbbVie = abbvie.com; AstraZeneca = astrazeneca.com; Celonis = celonis.com; Coupa Software = coupa.com;
+Coupang = aboutcoupang.com; Databricks = databricks.com; Duolingo = duolingo.com; Guidewire Software = guidewire.com; Intel = intel.com;
+Lam Research = lamresearch.com; Marvell Technology = marvell.com; Novartis = novartis.com; Payoneer = payoneer.com; Pfizer = pfizer.com;
+S&P Global = spglobal.com; Samsara = samsara.com; Sarvam AI = sarvam.ai; Snowflake = snowflake.com; Swiggy = swiggy.com; Toast = toasttab.com;
+Visa = visa.com; Western Digital = westerndigital.com"""
+GOOGLE_ICON = "https://www.google.com/s2/favicons?sz=64&domain="
+WITHOUT = {company_key("State Street")}
 
 
 def _slug(name: str) -> str:
@@ -65,7 +69,10 @@ def _slug(name: str) -> str:
 
 
 def _add_companies() -> None:
-    known = dict((part.strip() for part in entry.split("=", 1)) for entry in WEBSITES.split(";"))
+    def pairs(text: str) -> dict[str, str]:
+        return dict((part.strip() for part in entry.split("=", 1)) for entry in text.split(";"))
+
+    known = pairs(WEBSITES) | {name: GOOGLE_ICON + site for name, site in pairs(FROM_GOOGLE).items()}
     for name in dict.fromkeys([*known, *(c.name for c in COMPANIES)]):
         if company_key(name) in WITHOUT:
             continue

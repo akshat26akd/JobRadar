@@ -44,6 +44,12 @@ CREATE TABLE IF NOT EXISTS secrets (
     value BLOB NOT NULL,
     PRIMARY KEY (user_id, key)
 );
+CREATE TABLE IF NOT EXISTS ai_models (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    models_json TEXT NOT NULL,
+    PRIMARY KEY (user_id, provider)
+);
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -133,7 +139,8 @@ ADDED_COLUMNS = {
     "profiles": {"run_no": "INTEGER NOT NULL DEFAULT 0", "lookups_day": "TEXT", "lookups_forgotten": "INTEGER NOT NULL DEFAULT 0"},
     "jobs": {"first_run": "INTEGER", "last_run": "INTEGER", "seen_count": "INTEGER NOT NULL DEFAULT 1",
              "duplicate_of": "INTEGER", "contacts_json": "TEXT", "contacts_at": "TEXT",
-             "review_run": "INTEGER", "kept": "INTEGER NOT NULL DEFAULT 0"},
+             "review_run": "INTEGER", "kept": "INTEGER NOT NULL DEFAULT 0",
+             "recommended": "INTEGER NOT NULL DEFAULT 0"},
     "portal_status": {"browser": "TEXT"},
 }
 

@@ -31,7 +31,7 @@
   </ol>
 </section>
 {% elif not ai.connected %}
-<div class="flash error">{{ ai.error or "Gemini isn't connected." }} Jobs are scored by keywords and letters are basic templates until you <a href="/settings#ai">connect Gemini</a>.</div>
+<div class="flash error">{{ ai.error or "No AI is connected." }} Jobs are scored by keywords and letters are basic templates until you <a href="/settings#ai">connect one</a>.</div>
 {% endif %}
 
 <section class="stats" aria-label="Summary">
